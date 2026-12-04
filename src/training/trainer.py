@@ -167,10 +167,24 @@ class Trainer:
                 **{f"val/{key}": value for key, value in val_metrics.items()},
             }
             history.append(row)
-            print(
+            summary = (
                 f"epoch {epoch + 1}/{epochs} "
                 f"train={train_metrics['loss']:.5f} val={val_metrics['loss']:.5f}"
             )
+            for name in (
+                "prediction_loss",
+                "svreg_loss",
+                "slow_loss",
+                "variance_loss",
+                "covariance_loss",
+            ):
+                if name in train_metrics and name in val_metrics:
+                    label = name.removesuffix("_loss")
+                    summary += (
+                        f" {label}(train/val)="
+                        f"{train_metrics[name]:.5f}/{val_metrics[name]:.5f}"
+                    )
+            print(summary)
             val_loss = float(val_metrics["loss"])
             if save_best_only and val_loss < self.best_val_loss:
                 self.best_val_loss = val_loss
