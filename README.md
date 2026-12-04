@@ -160,7 +160,7 @@ The job must report `COMPLETED` with exit code `0:0` before continuing.
 
 ### Run the complete VICReg baseline
 
-Submit the complete 30-epoch baseline only after the smoke test passes:
+Submit the complete 100-epoch baseline only after the smoke test passes:
 
 ```bash
 export THE_WELL_DATA_DIR="/scratch/$USER/DL-PROJ-JEPA-Anticollapse/data"

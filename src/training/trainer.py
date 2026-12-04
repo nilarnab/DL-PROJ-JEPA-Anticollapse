@@ -96,7 +96,14 @@ class Trainer:
 
     def _forward_loss(self, batch):
         outputs = self.model(batch["context"], batch["target"])
-        losses = self.objective(outputs["prediction"], outputs["target_embedding"])
+        if getattr(self.objective, "requires_context_embedding", False):
+            losses = self.objective(
+                outputs["prediction"],
+                outputs["target_embedding"],
+                context_embedding=outputs["context_embedding"],
+            )
+        else:
+            losses = self.objective(outputs["prediction"], outputs["target_embedding"])
         return outputs, losses
 
     def train_epoch(self, epoch: int):
