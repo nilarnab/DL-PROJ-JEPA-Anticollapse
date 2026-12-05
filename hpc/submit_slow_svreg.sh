@@ -17,6 +17,11 @@ if [[ ! -x "$PYTHON" ]]; then
     echo "Missing $PYTHON. Run hpc/setup_cpu.sh from the OOD CPU session first." >&2
     exit 1
 fi
+if ! "$PYTHON" -c "import wandb" >/dev/null 2>&1; then
+    echo "Missing wandb. Activate the environment and run:" >&2
+    echo "  python -m pip install -r requirements.txt" >&2
+    exit 1
+fi
 
 if [[ "$MODE" == "smoke" ]]; then
     JOB_NAME="slow-svreg-smoke"
@@ -43,6 +48,15 @@ JOB_ID=$(sbatch --parsable \
     set -euo pipefail
     export PYTHONUNBUFFERED=1
     export THE_WELL_DATA_DIR=\"$DATA_DIR\"
+    if [[ \"$MODE\" == \"smoke\" ]]; then
+      RUN_NAME=\"\${SLURM_JOB_ID}-slow-svreg-smoke\"
+    else
+      RUN_NAME=\"\${SLURM_JOB_ID}-slow-svreg\"
+    fi
+    RUN_DIR=\"$PROJECT_DIR/checkpoints/\$RUN_NAME\"
+    export WANDB_DIR=\"\$RUN_DIR/wandb\"
+    export WANDB_RUN_ID=\"slow-svreg-\${SLURM_JOB_ID}\"
+    mkdir -p \"\$WANDB_DIR\"
 
     \"$PYTHON\" -c \"import torch; assert torch.cuda.is_available(); print(torch.cuda.get_device_name(0))\"
 
@@ -55,9 +69,9 @@ JOB_ID=$(sbatch --parsable \
         train.max_steps=10 \\
         train.max_val_steps=3 \\
         train.target_global_batch_size=8 \\
-        train.run_name=slow-svreg-smoke
+        train.run_name=\"\$RUN_NAME\"
     else
-      CHECKPOINT=\"$PROJECT_DIR/checkpoints/slow-svreg/best.pt\"
+      CHECKPOINT=\"\$RUN_DIR/best.pt\"
       RESUME_ARGS=()
       if [[ -f \"\$CHECKPOINT\" ]]; then
         echo \"Resuming from \$CHECKPOINT\"
@@ -67,9 +81,15 @@ JOB_ID=$(sbatch --parsable \
         --data \"$DATA_DIR/active_matter\" \\
         --output \"$PROJECT_DIR/checkpoints\" \\
         --device cuda \\
-        \"\${RESUME_ARGS[@]}\"
+        \"\${RESUME_ARGS[@]}\" \\
+        train.run_name=\"\$RUN_NAME\"
     fi
   ")
 
 echo "Submitted $MODE Slow SVReg job: $JOB_ID"
 echo "Follow it with: tail -f $PROJECT_DIR/logs/slow_svreg_${JOB_ID}.out"
+if [[ "$MODE" == "smoke" ]]; then
+    echo "Checkpoint directory: $PROJECT_DIR/checkpoints/${JOB_ID}-slow-svreg-smoke"
+else
+    echo "Checkpoint directory: $PROJECT_DIR/checkpoints/${JOB_ID}-slow-svreg"
+fi

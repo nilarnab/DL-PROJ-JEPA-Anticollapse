@@ -106,7 +106,14 @@ def test_single_sample_is_rejected_instead_of_producing_misleading_statistics():
         SVRegLoss(sample_mode="pooled")(torch.ones(1, 4, 2, 2), torch.ones(1, 4, 2, 2))
 
 
-@pytest.mark.parametrize("kwargs", [{"num_slices": 0}, {"eps": 0}, {"sample_mode": "time"}])
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"num_slices": 0},
+        {"eps": 0},
+        {"sample_mode": "time"},
+    ],
+)
 def test_invalid_statistical_settings_are_rejected(kwargs):
     with pytest.raises(ValueError):
         SVRegLoss(**kwargs)
