@@ -78,8 +78,7 @@ export PROJECT_DIR="$PWD"
 bash hpc/setup_cpu.sh
 ```
 
-The expected result is `7 passed`. These tests use synthetic data and do not
-train the model or consume GPU hours.
+The tests use synthetic data and do not train the model or consume GPU hours.
 
 ### Download the active-matter dataset
 
@@ -160,7 +159,7 @@ The job must report `COMPLETED` with exit code `0:0` before continuing.
 
 ### Run the complete VICReg baseline
 
-Submit the complete 30-epoch baseline only after the smoke test passes:
+Submit the complete 100-epoch baseline only after the smoke test passes:
 
 ```bash
 export THE_WELL_DATA_DIR="/scratch/$USER/DL-PROJ-JEPA-Anticollapse/data"
@@ -289,6 +288,221 @@ cd "/scratch/$USER/DL-PROJ-JEPA-Anticollapse"
 
 The final line beginning with `receipt` is the receipt associated with that
 exact `.npz` file and `score.py` version.
+
+### HPC submission-script reference
+
+Run all commands in this section from the project root in the OOD CPU session:
+
+```bash
+cd "/scratch/$USER/DL-PROJ-JEPA-Anticollapse"
+source .venv/bin/activate
+export THE_WELL_DATA_DIR="$PWD/data"
+```
+
+Slow SVReg jobs also require W&B. The package is installed by
+`hpc/setup_cpu.sh`; authenticate once before submitting those jobs:
+
+```bash
+wandb login
+```
+
+Every submission writes standard output and error logs under `logs/`. Progress
+bars from `tqdm` appear in the `.err` file and do not by themselves indicate a
+failure.
+
+#### Baseline smoke test
+
+```bash
+bash hpc/submit_smoke.sh
+```
+
+This submits a bounded one-epoch VICReg test and creates:
+
+```text
+logs/jepa_smoke_<job-id>.out
+logs/jepa_smoke_<job-id>.err
+checkpoints/baseline-smoke/best.pt
+```
+
+#### Complete VICReg baseline
+
+```bash
+bash hpc/submit_train.sh
+```
+
+This submits the complete baseline training job and creates or updates:
+
+```text
+logs/jepa_vicreg_<job-id>.out
+logs/jepa_vicreg_<job-id>.err
+checkpoints/noise-std-1.0/best.pt
+```
+
+If periodic checkpoint saving is enabled through the training configuration, it
+also creates `checkpoints/noise-std-1.0/epoch-*.pt`.
+
+#### Ordinary Slow SVReg: training only
+
+Run a short smoke test:
+
+```bash
+bash hpc/submit_slow_svreg.sh smoke
+```
+
+Run complete training:
+
+```bash
+bash hpc/submit_slow_svreg.sh full
+```
+
+The full job creates:
+
+```text
+logs/slow_svreg_<job-id>.out
+logs/slow_svreg_<job-id>.err
+checkpoints/<job-id>-slow-svreg/
+├── best.pt -> best_1.pt
+├── best_1.pt ... best_8.pt       up to eight ranked checkpoints
+└── wandb/                       local W&B run data
+results/<job-id>-slow-svreg/
+└── projections.json             first 32 training batches per epoch
+```
+
+The smoke run uses `<job-id>-slow-svreg-smoke` for its checkpoint directory;
+its projection file remains under `results/<job-id>-slow-svreg/`. This script
+trains only; it does not extract embeddings or run the scorer.
+
+#### Ordinary Slow SVReg: complete pipeline
+
+```bash
+bash hpc/submit_slow_svreg_pipeline.sh
+```
+
+The defaults are batch size `8` and window size `4`. They can be changed when
+submitting, for example:
+
+```bash
+bash hpc/submit_slow_svreg_pipeline.sh \
+  --batch-size 16 \
+  --window-size 4
+```
+
+The pipeline trains, selects `best.pt`, extracts embeddings, and runs
+`score.py --test`. It creates:
+
+```text
+logs/slow_svreg_pipeline_<job-id>.out
+logs/slow_svreg_pipeline_<job-id>.err
+checkpoints/<job-id>-slow-svreg/
+├── best.pt -> best_1.pt
+├── best_1.pt ... best_8.pt       up to eight ranked checkpoints
+├── embeddings.npz
+├── score.txt                    score table and receipt
+└── wandb/
+results/<job-id>-slow-svreg/
+└── projections.json
+```
+
+The embedding and score files are produced only after training finishes
+successfully. If Slurm stops the job at its time limit during training, evaluate
+the saved checkpoint separately with `submit_checkpoint_evaluation.sh`.
+
+#### Guided-sampling Slow SVReg: training only
+
+Run a short smoke test:
+
+```bash
+bash hpc/submit_slow_svreg_guided_sample.sh smoke
+```
+
+Run complete training:
+
+```bash
+bash hpc/submit_slow_svreg_guided_sample.sh full
+```
+
+The full job creates:
+
+```text
+logs/guided_slow_svreg_<job-id>.out
+logs/guided_slow_svreg_<job-id>.err
+checkpoints/<job-id>-slow-svreg-guided-sample/
+├── best.pt -> best_1.pt
+├── best_1.pt ... best_8.pt       up to eight ranked checkpoints
+└── wandb/
+results/<job-id>-slow-svreg-guided-sample/
+└── projections.json
+```
+
+The smoke run adds `-smoke` to its checkpoint directory name; its projection
+file remains under `results/<job-id>-slow-svreg-guided-sample/`. This script
+trains only; it does not extract embeddings or run the scorer.
+
+#### Guided-sampling Slow SVReg: complete pipeline
+
+```bash
+bash hpc/submit_slow_svreg_guided_sample_pipeline.sh
+```
+
+It also accepts `--batch-size N` and `--window-size 4|16`; their defaults are
+`8` and `4`. The pipeline creates:
+
+```text
+logs/guided_slow_svreg_pipeline_<job-id>.out
+logs/guided_slow_svreg_pipeline_<job-id>.err
+checkpoints/<job-id>-slow-svreg-guided-sample/
+├── best.pt -> best_1.pt
+├── best_1.pt ... best_8.pt       up to eight ranked checkpoints
+├── embeddings.npz
+├── score.txt
+└── wandb/
+results/<job-id>-slow-svreg-guided-sample/
+└── projections.json
+```
+
+As with the ordinary pipeline, embeddings and scores are created only if the
+training stage finishes within the job.
+
+#### Evaluate an existing checkpoint
+
+Use this when training has already produced a checkpoint but did not reach the
+embedding and scoring stages. For the original shared Slow SVReg run:
+
+```bash
+bash hpc/submit_checkpoint_evaluation.sh \
+  --checkpoint "checkpoints/slow-svreg/best.pt"
+```
+
+For a newer job-isolated run, pass its actual checkpoint instead:
+
+```bash
+bash hpc/submit_checkpoint_evaluation.sh \
+  --checkpoint "checkpoints/<job-id>-slow-svreg/best.pt"
+```
+
+This submits a separate A100 job. It derives output names from the supplied
+checkpoint and creates the files beside it. For a checkpoint named `best.pt`,
+the outputs are:
+
+```text
+logs/checkpoint_eval_<evaluation-job-id>.out
+logs/checkpoint_eval_<evaluation-job-id>.err
+<checkpoint-directory>/best_embedding.npz
+<checkpoint-directory>/best_embedding_score.txt
+```
+
+`best_embedding_score.txt` contains both the test score table and the receipt.
+The same command can evaluate `best_2.pt` through `best_8.pt`; for example,
+`best_2.pt` produces `best_2_embedding.npz` and
+`best_2_embedding_score.txt`.
+
+Monitor any submitted job with:
+
+```bash
+squeue -j <job-id>
+sacct -j <job-id> --format=JobID,State,Elapsed,ExitCode
+tail -f logs/<matching-log-name>_<job-id>.out
+```
 
 ## Reference implementation
 

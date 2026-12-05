@@ -18,6 +18,7 @@ def save_checkpoint(
     global_step: int,
     config,
     best_val_loss: float | None = None,
+    validation_loss: float | None = None,
 ):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -29,6 +30,7 @@ def save_checkpoint(
         "global_step": int(global_step),
         "config": OmegaConf.to_container(config, resolve=True),
         "best_val_loss": best_val_loss,
+        "validation_loss": validation_loss,
     }
     temporary_path = path.with_suffix(f"{path.suffix}.tmp")
     torch.save(payload, temporary_path)

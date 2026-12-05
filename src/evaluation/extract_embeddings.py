@@ -8,10 +8,11 @@ from pathlib import Path
 
 import numpy as np
 import torch
+from omegaconf import OmegaConf
 
 from src.config import load_config
 from src.data import build_split_dataloaders
-from src.models import build_baseline_jepa
+from src.models import build_jepa
 from src.training import load_checkpoint
 from src.training.trainer import default_device
 
@@ -58,7 +59,11 @@ def main():
     parser.add_argument("--workers", type=int, default=4)
     args = parser.parse_args()
 
-    config = load_config(args.config)
+    checkpoint = torch.load(args.checkpoint, map_location="cpu", weights_only=False)
+    if checkpoint.get("config") is not None:
+        config = OmegaConf.create(checkpoint["config"])
+    else:
+        config = load_config(args.config)
     if args.data is None:
         well_root = os.environ.get("THE_WELL_DATA_DIR")
         if not well_root:
@@ -68,7 +73,7 @@ def main():
         data_dir = args.data
 
     device = torch.device(args.device) if args.device else default_device()
-    model = build_baseline_jepa(config).to(device)
+    model = build_jepa(config).to(device)
     load_checkpoint(args.checkpoint, model, map_location=device)
     loaders = build_split_dataloaders(
         data_dir,

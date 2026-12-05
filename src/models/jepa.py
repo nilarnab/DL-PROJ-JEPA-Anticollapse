@@ -5,7 +5,7 @@ from __future__ import annotations
 from torch import nn
 
 from src.encoders import ConvEncoder
-from src.predictors import ConvPredictor
+from src.predictors import ConvPredictor, GatedResidualPredictor
 
 
 class JEPA(nn.Module):
@@ -37,3 +37,30 @@ def build_baseline_jepa(config) -> JEPA:
     )
     predictor = ConvPredictor(channels=encoder.output_dim)
     return JEPA(encoder=encoder, predictor=predictor)
+
+
+def build_slow_svreg_jepa(config) -> JEPA:
+    """Build the baseline encoder with the Slow SVReg gated predictor."""
+    encoder = ConvEncoder(
+        in_channels=int(config.dataset.num_chans),
+        dims=list(config.model.dims),
+        num_res_blocks=list(config.model.num_res_blocks),
+        num_frames=int(config.dataset.num_frames),
+    )
+    predictor = GatedResidualPredictor(
+        channels=encoder.output_dim,
+        gate_init=float(config.train.get("gate_init", 0.1)),
+    )
+    return JEPA(encoder=encoder, predictor=predictor)
+
+
+def build_jepa(config) -> JEPA:
+    """Reconstruct the architecture selected by a saved experiment config."""
+    predictor_name = str(config.model.get("predictor", "conv")).lower()
+    if predictor_name == "conv":
+        return build_baseline_jepa(config)
+    if predictor_name == "gated_residual":
+        return build_slow_svreg_jepa(config)
+    raise ValueError(
+        f"Unknown model.predictor={predictor_name!r}; choose conv or gated_residual"
+    )

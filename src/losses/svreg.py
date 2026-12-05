@@ -64,6 +64,7 @@ class SVRegLoss(nn.Module):
         self.variance_target = float(variance_target)
         self.eps = float(eps)
         self.sample_mode = sample_mode
+        self.last_target_projections: torch.Tensor | None = None
 
     def _as_samples(self, embedding: torch.Tensor) -> torch.Tensor:
         if embedding.ndim < 2 or embedding.shape[1] < 1:
@@ -105,6 +106,9 @@ class SVRegLoss(nn.Module):
 
             prediction_loss = F.mse_loss(prediction.float(), target.float())
             directions = self._sample_directions(channels, prediction.device)
+            # A detached diagnostic snapshot for the optional local JSON logger.
+            # It uses the same target samples and directions as this loss call.
+            self.last_target_projections = (target_samples @ directions).detach()
             permutation = torch.randperm(sample_count, device=prediction.device)
             chunk_count = min(self.num_chunks, sample_count // 2)
             # tensor_split balances sizes; torch.chunk can leave a singleton even

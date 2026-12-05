@@ -79,10 +79,16 @@ def build_split_dataloaders(
             stride=int(config.dataset.offset),
             noise_std=noise_std,
         )
+        # Batch-dependent distributional regularizers such as pooled SVReg
+        # require train and validation batches to use comparable mixtures of
+        # trajectories. Without shuffling, validation batches contain adjacent
+        # windows from one trajectory and falsely look collapsed. Frozen
+        # embedding extraction remains ordered because ``training`` is false.
+        shuffle = training and split in {"train", "val", "valid"}
         loaders[split] = build_dataloader(
             dataset,
             batch_size=int(config.train.batch_size),
-            shuffle=training and split == "train",
+            shuffle=shuffle,
             drop_last=training and split == "train",
             num_workers=num_workers,
         )
