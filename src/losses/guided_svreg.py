@@ -97,9 +97,14 @@ class GuidedSVRegLoss(SVRegLoss):
     def forward(self, prediction: torch.Tensor, target: torch.Tensor):
         losses = super().forward(prediction, target)
         with torch.autocast(device_type=prediction.device.type, enabled=False):
+            prediction_samples = self._as_samples(prediction)
             target_samples = self._as_samples(target)
-            if self._last_original_directions is None:
-                raise RuntimeError("Guided SVReg did not sample candidate directions")
+            if (
+                self._last_original_directions is None
+                or self._last_permutation is None
+                or self._last_chunk_count is None
+            ):
+                raise RuntimeError("Guided SVReg did not retain its comparison samples")
             original_projections = target_samples @ self._last_original_directions
             original_std = torch.sqrt(
                 original_projections.var(dim=0, unbiased=False) + self.eps
@@ -109,10 +114,39 @@ class GuidedSVRegLoss(SVRegLoss):
             )
             original_count = (original_std < self.variance_target).sum().float()
             guided_count = (guided_std < self.variance_target).sum().float()
+            # This is a diagnostic counterfactual only. It uses the first
+            # num_slices random candidates with exactly the same samples,
+            # permutation, and chunks as the guided loss, but receives no
+            # gradients and therefore cannot alter training.
+            with torch.no_grad():
+                original_prediction_svreg = self._chunked_projected_penalty(
+                    prediction_samples,
+                    self._last_original_directions,
+                    self._last_permutation,
+                    self._last_chunk_count,
+                )
+                original_target_svreg = self._chunked_projected_penalty(
+                    target_samples,
+                    self._last_original_directions,
+                    self._last_permutation,
+                    self._last_chunk_count,
+                )
+                original_svreg = (
+                    original_prediction_svreg + original_target_svreg
+                ) / 2
+                original_total = (
+                    self.sim_coeff * losses["prediction_loss"].detach()
+                    + self.svreg_coeff * original_svreg
+                )
             if self.training:
                 self._update_bank(target_samples)
         return {
             **losses,
+            "guided_total_loss": losses["loss"].detach(),
+            "original_total_loss": original_total,
+            "original_svreg_loss": original_svreg,
+            "original_prediction_svreg_loss": original_prediction_svreg,
+            "original_target_svreg_loss": original_target_svreg,
             "original_below_floor_count": original_count,
             "guided_below_floor_count": guided_count,
         }

@@ -65,6 +65,8 @@ class SVRegLoss(nn.Module):
         self.eps = float(eps)
         self.sample_mode = sample_mode
         self.last_target_projections: torch.Tensor | None = None
+        self._last_permutation: torch.Tensor | None = None
+        self._last_chunk_count: int | None = None
 
     def _as_samples(self, embedding: torch.Tensor) -> torch.Tensor:
         if embedding.ndim < 2 or embedding.shape[1] < 1:
@@ -87,6 +89,18 @@ class SVRegLoss(nn.Module):
         projections = samples @ directions
         std = torch.sqrt(projections.var(dim=0, unbiased=False) + self.eps)
         return F.relu(self.variance_target - std).square().mean()
+
+    def _chunked_projected_penalty(
+        self,
+        samples: torch.Tensor,
+        directions: torch.Tensor,
+        permutation: torch.Tensor,
+        chunk_count: int,
+    ) -> torch.Tensor:
+        chunks = samples[permutation].tensor_split(chunk_count, dim=0)
+        return torch.stack(
+            [self._projected_penalty(chunk, directions) for chunk in chunks]
+        ).mean()
 
     def forward(self, prediction: torch.Tensor, target: torch.Tensor):
         if prediction.shape != target.shape:
@@ -111,16 +125,16 @@ class SVRegLoss(nn.Module):
             self.last_target_projections = (target_samples @ directions).detach()
             permutation = torch.randperm(sample_count, device=prediction.device)
             chunk_count = min(self.num_chunks, sample_count // 2)
+            self._last_permutation = permutation
+            self._last_chunk_count = chunk_count
             # tensor_split balances sizes; torch.chunk can leave a singleton even
             # when the requested chunk count is at most sample_count // 2.
-            prediction_chunks = prediction_samples[permutation].tensor_split(chunk_count, dim=0)
-            target_chunks = target_samples[permutation].tensor_split(chunk_count, dim=0)
-            prediction_svreg = torch.stack(
-                [self._projected_penalty(chunk, directions) for chunk in prediction_chunks]
-            ).mean()
-            target_svreg = torch.stack(
-                [self._projected_penalty(chunk, directions) for chunk in target_chunks]
-            ).mean()
+            prediction_svreg = self._chunked_projected_penalty(
+                prediction_samples, directions, permutation, chunk_count
+            )
+            target_svreg = self._chunked_projected_penalty(
+                target_samples, directions, permutation, chunk_count
+            )
             svreg = (prediction_svreg + target_svreg) / 2
             total = self.sim_coeff * prediction_loss + self.svreg_coeff * svreg
 

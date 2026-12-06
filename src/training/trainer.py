@@ -311,19 +311,38 @@ class Trainer:
                     f"{val_original:.1f}/{val_guided:.1f}/"
                     f"{row['val/below_floor_improvement_pct']:.1f}%"
                 )
+            if (
+                "original_total_loss" in train_metrics
+                and "guided_total_loss" in train_metrics
+            ):
+                summary += (
+                    " counterfactual-svreg(train original/guided)="
+                    f"{train_metrics['original_svreg_loss']:.5f}/"
+                    f"{train_metrics['svreg_loss']:.5f}"
+                    " counterfactual-svreg(val original/guided)="
+                    f"{val_metrics['original_svreg_loss']:.5f}/"
+                    f"{val_metrics['svreg_loss']:.5f}"
+                    " counterfactual-total(train original/guided)="
+                    f"{train_metrics['original_total_loss']:.5f}/"
+                    f"{train_metrics['guided_total_loss']:.5f}"
+                    " counterfactual-total(val original/guided)="
+                    f"{val_metrics['original_total_loss']:.5f}/"
+                    f"{val_metrics['guided_total_loss']:.5f}"
+                )
             print(summary)
             val_loss = float(val_metrics["loss"])
+            epoch_number = epoch + 1
             if save_best_only and num_best_checkpoints > 1:
                 rank = self._save_ranked_checkpoint(
                     run_dir=run_dir,
-                    epoch=epoch + 1,
+                    epoch=epoch_number,
                     val_loss=val_loss,
                     keep=num_best_checkpoints,
                 )
                 if rank is not None:
                     print(
                         f"saved top-{num_best_checkpoints} checkpoint at epoch "
-                        f"{epoch + 1} as best_{rank}.pt with val={val_loss:.5f}; "
+                        f"{epoch_number} as best_{rank}.pt with val={val_loss:.5f}; "
                         f"best={self.best_val_loss:.5f}"
                     )
             elif save_best_only and val_loss < self.best_val_loss:
@@ -333,26 +352,33 @@ class Trainer:
                     model=self.model,
                     optimizer=self.optimizer,
                     scheduler=self.scheduler,
-                    epoch=epoch + 1,
+                    epoch=epoch_number,
                     global_step=self.global_step,
                     config=self.config,
                     best_val_loss=self.best_val_loss,
                     validation_loss=val_loss,
                 )
                 print(
-                    f"saved best checkpoint at epoch {epoch + 1} "
+                    f"saved best checkpoint at epoch {epoch_number} "
                     f"with val={self.best_val_loss:.5f}"
                 )
-            elif not save_best_only and (
-                (epoch + 1) % save_every == 0 or epoch + 1 == epochs
-            ):
+
+            configured_periodic_save = not save_best_only and (
+                epoch_number % save_every == 0 or epoch_number == epochs
+            )
+            ten_epoch_safety_save = epoch_number > 0 and epoch_number % 10 == 0
+            if configured_periodic_save or ten_epoch_safety_save:
                 save_checkpoint(
-                    self.output_dir / run_name / f"epoch-{epoch + 1:04d}.pt",
+                    run_dir / f"epoch-{epoch_number:04d}.pt",
                     model=self.model,
                     optimizer=self.optimizer,
                     scheduler=self.scheduler,
-                    epoch=epoch + 1,
+                    epoch=epoch_number,
                     global_step=self.global_step,
                     config=self.config,
+                    best_val_loss=self.best_val_loss,
+                    validation_loss=val_loss,
                 )
+                if ten_epoch_safety_save:
+                    print(f"saved safety checkpoint at epoch {epoch_number}")
         return history

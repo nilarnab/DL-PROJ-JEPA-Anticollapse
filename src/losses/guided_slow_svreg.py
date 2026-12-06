@@ -72,4 +72,13 @@ class GuidedSlowSVRegLoss(GuidedSVRegLoss):
         with torch.autocast(device_type=prediction.device.type, enabled=False):
             slow_loss = self._slow_loss(context_embedding, target)
             total = losses["loss"] + self.slow_coeff * slow_loss
-        return {**losses, "loss": total, "slow_loss": slow_loss}
+            original_total = (
+                losses["original_total_loss"] + self.slow_coeff * slow_loss.detach()
+            )
+        return {
+            **losses,
+            "loss": total,
+            "guided_total_loss": total.detach(),
+            "original_total_loss": original_total,
+            "slow_loss": slow_loss,
+        }

@@ -184,3 +184,40 @@ def test_ranked_checkpoint_retention_keeps_eight_lowest_validation_losses(tmp_pa
         keep=8,
     ) is None
     assert not (run_dir / ".best_epoch_11.candidate.pt").exists()
+
+
+def test_every_tenth_epoch_is_always_saved(tmp_path):
+    model = torch.nn.Linear(2, 2)
+    config = OmegaConf.create(
+        {
+            "train": {
+                "lr": 1e-3,
+                "weight_decay": 0.0,
+                "batch_size": 1,
+                "num_epochs": 10,
+                "lr_scheduler_warmup_epochs": 0,
+                "min_lr": 0.0,
+                "save_best_only": True,
+                "run_name": "safety",
+            },
+            "out_path": str(tmp_path),
+        }
+    )
+    trainer = Trainer(
+        model=model,
+        objective=torch.nn.Identity(),
+        train_loader=[None],
+        val_loader=[None],
+        config=config,
+        device="cpu",
+    )
+    trainer.train_epoch = lambda epoch: {"loss": float(10 - epoch)}
+    trainer.validate = lambda: {"loss": 1.0}
+
+    trainer.fit()
+
+    checkpoint = tmp_path / "safety" / "epoch-0010.pt"
+    assert checkpoint.is_file()
+    payload = torch.load(checkpoint, map_location="cpu", weights_only=False)
+    assert payload["epoch"] == 10
+    assert not (tmp_path / "safety" / "epoch-0000.pt").exists()
