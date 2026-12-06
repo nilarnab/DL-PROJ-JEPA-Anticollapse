@@ -92,8 +92,9 @@ mkdir -p logs
 
 JOB_ID=$(sbatch --parsable \
   --job-name=jepa-eval \
-  --account=ds_ga_1008_002-2026fa \
+  --account=csci_ga_3033_025-2026fa \
   --partition=c12m85-a100-1 \
+  --exclude=b-32-45,b-19-9,b-19-52 \
   --gres=gpu:a100:1 \
   --cpus-per-task=12 \
   --mem=64G \
