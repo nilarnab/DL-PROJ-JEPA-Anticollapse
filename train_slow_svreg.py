@@ -30,6 +30,7 @@ EXPERIMENT_DEFAULTS = (
     "train.wandb_project=jepa-anticollapse",
     "train.projection_log_batches=32",
     "train.num_best_checkpoints=8",
+    "train.results_suffix=slow-svreg",
 )
 
 
@@ -104,7 +105,7 @@ def projection_job_id() -> str:
     return f"local-{timestamp}-{os.getpid()}"
 
 
-def main():
+def main(experiment_defaults=EXPERIMENT_DEFAULTS):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, default=Path("train_activematter_fall26.yaml"))
     parser.add_argument("--data", type=Path, default=None, help="Path to the active_matter folder")
@@ -119,7 +120,7 @@ def main():
     )
     args = parser.parse_args()
 
-    config = load_config(args.config, (*EXPERIMENT_DEFAULTS, *args.overrides))
+    config = load_config(args.config, (*experiment_defaults, *args.overrides))
     seed_everything(int(config.train.seed))
     if args.data is None:
         well_root = os.environ.get("THE_WELL_DATA_DIR")
@@ -140,6 +141,14 @@ def main():
     model = build_slow_svreg_jepa(config)
     objective = build_objective(config)
     print("regularizer: slow_svreg")
+    included_fields = config.dataset.get("included_fields")
+    if included_fields is None:
+        print(f"input fields: all ({config.dataset.num_chans} channels)")
+    else:
+        print(
+            f"input fields: {list(included_fields)} "
+            f"({config.dataset.num_chans} channels)"
+        )
     print(f"SVReg sampling: {objective.sample_mode}, chunks={objective.num_chunks}")
     print(
         f"slow channels: {max(1, int(model.encoder.output_dim * objective.slow_fraction))}, "
@@ -149,13 +158,19 @@ def main():
     print(f"predictor parameters: {sum(p.numel() for p in model.predictor.parameters()):,}")
     wandb_run, epoch_logger = initialize_wandb(config, model)
     job_id = projection_job_id()
-    projection_logger = ProjectionJSONLogger(
-        Path("results") / f"{job_id}-slow-svreg" / "projections.json",
-        job_id=job_id,
-        num_directions=objective.num_slices,
-        max_batches_per_epoch=int(config.train.projection_log_batches),
-    )
-    print(f"projection diagnostics: {projection_logger.path}")
+    results_suffix = str(config.train.get("results_suffix", "slow-svreg"))
+    projection_log_batches = int(config.train.get("projection_log_batches", 0))
+    if projection_log_batches > 0:
+        projection_logger = ProjectionJSONLogger(
+            Path("results") / f"{job_id}-{results_suffix}" / "projections.json",
+            job_id=job_id,
+            num_directions=objective.num_slices,
+            max_batches_per_epoch=projection_log_batches,
+        )
+        print(f"projection diagnostics: {projection_logger.path}")
+    else:
+        projection_logger = None
+        print("projection diagnostics: disabled")
 
     trainer = Trainer(
         model=model,

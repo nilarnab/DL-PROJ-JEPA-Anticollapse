@@ -33,6 +33,7 @@ class ActiveMatterDataset(Dataset):
         stride: int = 1,
         noise_std: float = 0.0,
         subset_config_path: str | Path | None = None,
+        included_fields: list[str] | tuple[str, ...] | None = None,
         max_open_files: int = 6,
         hdf5_cache_bytes: int = 512 * 1024**2,
     ):
@@ -50,6 +51,7 @@ class ActiveMatterDataset(Dataset):
         self.resolution = (resolution, resolution) if isinstance(resolution, int) else resolution
         self.stride = int(stride)
         self.noise_std = float(noise_std)
+        self.included_fields = None if included_fields is None else tuple(included_fields)
         self.max_open_files = int(max_open_files)
         self.hdf5_cache_bytes = int(hdf5_cache_bytes)
         self._open_files: OrderedDict[str, tuple[h5py.File, dict]] | None = None
@@ -111,12 +113,21 @@ class ActiveMatterDataset(Dataset):
                 for name, dataset in handle[group].items():
                     if not isinstance(dataset, h5py.Dataset):
                         continue
+                    field_path = f"{group}/{name}"
+                    if self.included_fields is not None and field_path not in self.included_fields:
+                        continue
                     component_shape = tuple(dataset.shape[4:])
-                    field_paths.append(f"{group}/{name}")
+                    field_paths.append(field_path)
                     component_shapes.append(component_shape)
                     component_sizes.append(int(np.prod(component_shape) or 1))
             if not field_paths:
                 raise ValueError(f"No physical fields found in {sample_path}")
+            if self.included_fields is not None:
+                missing = set(self.included_fields) - set(field_paths)
+                if missing:
+                    raise ValueError(
+                        f"Requested fields are missing from {sample_path}: {sorted(missing)}"
+                    )
             _, _, height, width = handle[field_paths[0]].shape[:4]
             dtype = handle[field_paths[0]].dtype
 

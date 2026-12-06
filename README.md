@@ -378,13 +378,14 @@ trains only; it does not extract embeddings or run the scorer.
 bash hpc/submit_slow_svreg_pipeline.sh
 ```
 
-The defaults are batch size `8` and window size `4`. They can be changed when
-submitting, for example:
+The defaults are batch size `8`, window size `4`, and `29` epochs. They can be
+changed when submitting, for example:
 
 ```bash
 bash hpc/submit_slow_svreg_pipeline.sh \
   --batch-size 16 \
-  --window-size 4
+  --window-size 4 \
+  --epochs 40
 ```
 
 The pipeline trains, selects `best.pt`, extracts embeddings, and runs
@@ -406,6 +407,117 @@ results/<job-id>-slow-svreg/
 The embedding and score files are produced only after training finishes
 successfully. If Slurm stops the job at its time limit during training, evaluate
 the saved checkpoint separately with `submit_checkpoint_evaluation.sh`.
+
+#### Wide Slow SVReg: 8,192 random directions
+
+This control uses ordinary Slow SVReg with all 8,192 random directions in the
+differentiable loss. It does not perform guided selection. Run the complete
+pipeline with:
+
+```bash
+bash hpc/submit_slow_svreg_pipeline_numslice_8times.sh
+```
+
+The defaults are batch size `8`, window size `4`, `29` epochs, and projection
+logging disabled. Batch size, window size, and epochs are configurable:
+
+```bash
+bash hpc/submit_slow_svreg_pipeline_numslice_8times.sh \
+  --batch-size 8 \
+  --window-size 4 \
+  --epochs 29
+```
+
+Projection logging is opt-in because every recorded sample contains 8,192
+values. Enabling it records only the first four batches per epoch:
+
+```bash
+bash hpc/submit_slow_svreg_pipeline_numslice_8times.sh \
+  --log-projections
+```
+
+The pipeline creates uniquely named outputs:
+
+```text
+logs/slow_svreg_8192_pipeline_<job-id>.out
+logs/slow_svreg_8192_pipeline_<job-id>.err
+checkpoints/<job-id>-slow-svreg-8192/
+├── best.pt -> best_1.pt
+├── best_1.pt ... best_8.pt
+├── epoch-0010.pt, epoch-0020.pt, ...
+├── embeddings.npz
+├── score.txt
+└── wandb/
+```
+
+When `--log-projections` is enabled, it also creates:
+
+```text
+results/<job-id>-slow-svreg-8192/projections.json
+```
+
+#### Velocity + orientation Slow SVReg
+
+This experiment retains the complete spatial and temporal fields but limits the
+encoder input to the two velocity components and four orientation-tensor
+components. Concentration and strain rate are excluded. The resulting input has
+shape `(batch, 6, frames, 224, 224)` and the latent dimension remains 128.
+
+Run a short training-only smoke test:
+
+```bash
+bash hpc/submit_slow_svreg_velocity_orientation.sh smoke
+```
+
+Run complete training without embedding extraction:
+
+```bash
+bash hpc/submit_slow_svreg_velocity_orientation.sh full
+```
+
+Both commands default to batch size `8` and window size `4`. Options can be
+provided explicitly:
+
+```bash
+bash hpc/submit_slow_svreg_velocity_orientation.sh full \
+  --batch-size 16 \
+  --window-size 4
+```
+
+The complete training-only job creates:
+
+```text
+logs/vo_slow_svreg_<job-id>.out
+logs/vo_slow_svreg_<job-id>.err
+checkpoints/<job-id>-slow-svreg-velocity-orientation/
+├── best.pt -> best_1.pt
+├── best_1.pt ... best_8.pt
+├── epoch-0010.pt, epoch-0020.pt, ...
+└── wandb/
+results/<job-id>-slow-svreg-velocity-orientation/
+└── projections.json
+```
+
+Run the end-to-end training, embedding, and scoring pipeline with:
+
+```bash
+bash hpc/submit_slow_svreg_velocity_orientation_pipeline.sh
+```
+
+It also accepts `--batch-size N` and `--window-size 4|16`, with defaults of `8`
+and `4`. In addition to the training outputs above, a successful pipeline
+creates:
+
+```text
+logs/vo_slow_svreg_pipeline_<job-id>.out
+logs/vo_slow_svreg_pipeline_<job-id>.err
+checkpoints/<job-id>-slow-svreg-velocity-orientation/
+├── embeddings.npz
+└── score.txt
+```
+
+The selected field names and six-channel encoder configuration are stored in
+every checkpoint, so embedding extraction automatically uses the same fields.
 
 #### Guided-sampling Slow SVReg: training only
 

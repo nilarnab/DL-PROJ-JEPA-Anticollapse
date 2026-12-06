@@ -8,12 +8,14 @@ Usage: bash hpc/submit_slow_svreg_pipeline.sh [options]
 Options:
   --batch-size N    Samples per GPU batch (default: 8)
   --window-size N   Consecutive context frames; supported: 4 or 16 (default: 4)
+  --epochs N        Number of training epochs (default: 29)
   -h, --help        Show this help
 EOF
 }
 
 BATCH_SIZE=8
 WINDOW_SIZE=4
+EPOCHS=29
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --batch-size)
@@ -24,6 +26,11 @@ while [[ $# -gt 0 ]]; do
         --window-size)
             [[ $# -ge 2 ]] || { echo "Missing value for --window-size" >&2; exit 2; }
             WINDOW_SIZE="$2"
+            shift 2
+            ;;
+        --epochs)
+            [[ $# -ge 2 ]] || { echo "Missing value for --epochs" >&2; exit 2; }
+            EPOCHS="$2"
             shift 2
             ;;
         -h|--help)
@@ -44,6 +51,10 @@ if [[ ! "$BATCH_SIZE" =~ ^[1-9][0-9]*$ ]]; then
 fi
 if [[ "$WINDOW_SIZE" != "4" && "$WINDOW_SIZE" != "16" ]]; then
     echo "--window-size must be 4 or 16" >&2
+    exit 2
+fi
+if [[ ! "$EPOCHS" =~ ^[1-9][0-9]*$ ]]; then
+    echo "--epochs must be a positive integer" >&2
     exit 2
 fi
 
@@ -110,7 +121,7 @@ JOB_ID=$(sbatch --parsable \
       \"\${RESUME_ARGS[@]}\" \\
       train.run_name=\"\$RUN_NAME\" \\
       train.batch_size=$BATCH_SIZE \\
-      train.num_epochs=29 \\
+      train.num_epochs=$EPOCHS \\
       dataset.num_frames=$WINDOW_SIZE
 
     if [[ ! -f \"\$CHECKPOINT\" ]]; then
@@ -147,6 +158,7 @@ JOB_ID=$(sbatch --parsable \
 echo "Submitted Slow SVReg pipeline: $JOB_ID"
 echo "Batch size: $BATCH_SIZE"
 echo "Window size: $WINDOW_SIZE context frames + $WINDOW_SIZE target frames"
+echo "Epochs: $EPOCHS"
 echo "Follow it with: tail -f $PROJECT_DIR/logs/slow_svreg_pipeline_${JOB_ID}.out"
 echo "Check status with: squeue -j $JOB_ID"
 echo "Best checkpoint: $PROJECT_DIR/checkpoints/${JOB_ID}-slow-svreg/best.pt"

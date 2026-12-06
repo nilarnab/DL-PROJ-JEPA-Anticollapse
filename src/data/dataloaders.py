@@ -78,7 +78,14 @@ def build_split_dataloaders(
             resolution=int(config.dataset.resolution),
             stride=int(config.dataset.offset),
             noise_std=noise_std,
+            included_fields=config.dataset.get("included_fields"),
         )
+        expected_channels = config.dataset.get("num_chans")
+        if expected_channels is not None and dataset.channel_count != int(expected_channels):
+            raise ValueError(
+                f"Configured dataset.num_chans={expected_channels}, but selected fields "
+                f"produce {dataset.channel_count} channels: {dataset.field_paths}"
+            )
         # Batch-dependent distributional regularizers such as pooled SVReg
         # require train and validation batches to use comparable mixtures of
         # trajectories. Without shuffling, validation batches contain adjacent
