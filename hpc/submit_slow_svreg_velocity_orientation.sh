@@ -8,6 +8,7 @@ Usage: bash hpc/submit_slow_svreg_velocity_orientation.sh [full|smoke] [options]
 Options:
   --batch-size N    Samples per GPU batch (default: 8)
   --window-size N   Context frames; supported: 4 or 16 (default: 4)
+  --epochs N        Number of full-training epochs (default: 29)
   -h, --help        Show this help
 EOF
 }
@@ -19,10 +20,12 @@ if [[ "${1:-}" == "full" || "${1:-}" == "smoke" ]]; then
 fi
 BATCH_SIZE=8
 WINDOW_SIZE=4
+EPOCHS=29
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --batch-size) BATCH_SIZE="${2:?Missing value for --batch-size}"; shift 2 ;;
         --window-size) WINDOW_SIZE="${2:?Missing value for --window-size}"; shift 2 ;;
+        --epochs) EPOCHS="${2:?Missing value for --epochs}"; shift 2 ;;
         -h|--help) usage; exit 0 ;;
         *) echo "Unknown argument: $1" >&2; usage >&2; exit 2 ;;
     esac
@@ -31,6 +34,7 @@ done
 [[ "$WINDOW_SIZE" == "4" || "$WINDOW_SIZE" == "16" ]] || {
     echo "--window-size must be 4 or 16" >&2; exit 2;
 }
+[[ "$EPOCHS" =~ ^[1-9][0-9]*$ ]] || { echo "Invalid epoch count" >&2; exit 2; }
 
 PROJECT_DIR="${PROJECT_DIR:-/scratch/$USER/DL-PROJ-JEPA-Anticollapse}"
 DATA_DIR="${THE_WELL_DATA_DIR:-$PROJECT_DIR/data}"
@@ -49,9 +53,11 @@ mkdir -p logs
 if [[ "$MODE" == "smoke" ]]; then
     JOB_NAME="vo-svreg-smoke"
     TIME_LIMIT="00:30:00"
+    RUN_EPOCHS=1
 else
     JOB_NAME="vo-svreg"
     TIME_LIMIT="24:00:00"
+    RUN_EPOCHS="$EPOCHS"
 fi
 
 JOB_ID=$(sbatch --parsable \
@@ -86,7 +92,7 @@ JOB_ID=$(sbatch --parsable \
 
     EXTRA_ARGS=()
     if [[ \"$MODE\" == \"smoke\" ]]; then
-      EXTRA_ARGS=(train.num_epochs=1 train.max_steps=10 train.max_val_steps=3 train.target_global_batch_size=$BATCH_SIZE)
+      EXTRA_ARGS=(train.max_steps=10 train.max_val_steps=3 train.target_global_batch_size=$BATCH_SIZE)
     elif [[ -f \"\$CHECKPOINT\" ]]; then
       EXTRA_ARGS=(--resume \"\$CHECKPOINT\")
     fi
@@ -98,12 +104,14 @@ JOB_ID=$(sbatch --parsable \
       \"\${EXTRA_ARGS[@]}\" \\
       train.run_name=\"\$RUN_NAME\" \\
       train.batch_size=$BATCH_SIZE \\
+      train.num_epochs=$RUN_EPOCHS \\
       dataset.num_frames=$WINDOW_SIZE
   ")
 
 echo "Submitted $MODE velocity+orientation Slow SVReg job: $JOB_ID"
 echo "Batch size: $BATCH_SIZE"
 echo "Window size: $WINDOW_SIZE context frames + $WINDOW_SIZE target frames"
+echo "Epochs: $RUN_EPOCHS"
 echo "Follow: tail -f $PROJECT_DIR/logs/vo_slow_svreg_${JOB_ID}.out"
 echo "Checkpoints: $PROJECT_DIR/checkpoints/${JOB_ID}-slow-svreg-velocity-orientation"
 echo "Results: $PROJECT_DIR/results/${JOB_ID}-slow-svreg-velocity-orientation/projections.json"

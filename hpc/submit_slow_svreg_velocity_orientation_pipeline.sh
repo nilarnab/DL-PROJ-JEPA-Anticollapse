@@ -8,16 +8,19 @@ Usage: bash hpc/submit_slow_svreg_velocity_orientation_pipeline.sh [options]
 Options:
   --batch-size N    Samples per GPU batch (default: 8)
   --window-size N   Context frames; supported: 4 or 16 (default: 4)
+  --epochs N        Number of training epochs (default: 29)
   -h, --help        Show this help
 EOF
 }
 
 BATCH_SIZE=8
 WINDOW_SIZE=4
+EPOCHS=29
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --batch-size) BATCH_SIZE="${2:?Missing value for --batch-size}"; shift 2 ;;
         --window-size) WINDOW_SIZE="${2:?Missing value for --window-size}"; shift 2 ;;
+        --epochs) EPOCHS="${2:?Missing value for --epochs}"; shift 2 ;;
         -h|--help) usage; exit 0 ;;
         *) echo "Unknown argument: $1" >&2; usage >&2; exit 2 ;;
     esac
@@ -26,6 +29,7 @@ done
 [[ "$WINDOW_SIZE" == "4" || "$WINDOW_SIZE" == "16" ]] || {
     echo "--window-size must be 4 or 16" >&2; exit 2;
 }
+[[ "$EPOCHS" =~ ^[1-9][0-9]*$ ]] || { echo "Invalid epoch count" >&2; exit 2; }
 
 PROJECT_DIR="${PROJECT_DIR:-/scratch/$USER/DL-PROJ-JEPA-Anticollapse}"
 DATA_DIR="${THE_WELL_DATA_DIR:-$PROJECT_DIR/data}"
@@ -82,6 +86,7 @@ JOB_ID=$(sbatch --parsable \
       \"\${RESUME_ARGS[@]}\" \\
       train.run_name=\"\$RUN_NAME\" \\
       train.batch_size=$BATCH_SIZE \\
+      train.num_epochs=$EPOCHS \\
       dataset.num_frames=$WINDOW_SIZE
 
     [[ -f \"\$CHECKPOINT\" ]] || { echo \"Missing \$CHECKPOINT\" >&2; exit 1; }
@@ -109,6 +114,7 @@ JOB_ID=$(sbatch --parsable \
 echo "Submitted velocity+orientation Slow SVReg pipeline: $JOB_ID"
 echo "Batch size: $BATCH_SIZE"
 echo "Window size: $WINDOW_SIZE context frames + $WINDOW_SIZE target frames"
+echo "Epochs: $EPOCHS"
 echo "Follow: tail -f $PROJECT_DIR/logs/vo_slow_svreg_pipeline_${JOB_ID}.out"
 echo "Check status: squeue -j $JOB_ID"
 echo "Best checkpoint: $PROJECT_DIR/checkpoints/${JOB_ID}-slow-svreg-velocity-orientation/best.pt"

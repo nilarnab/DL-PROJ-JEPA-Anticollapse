@@ -475,13 +475,14 @@ Run complete training without embedding extraction:
 bash hpc/submit_slow_svreg_velocity_orientation.sh full
 ```
 
-Both commands default to batch size `8` and window size `4`. Options can be
-provided explicitly:
+Full training defaults to batch size `8`, window size `4`, and `29` epochs. The
+smoke mode always uses one bounded epoch. Options can be provided explicitly:
 
 ```bash
 bash hpc/submit_slow_svreg_velocity_orientation.sh full \
   --batch-size 16 \
-  --window-size 4
+  --window-size 4 \
+  --epochs 29
 ```
 
 The complete training-only job creates:
@@ -504,9 +505,9 @@ Run the end-to-end training, embedding, and scoring pipeline with:
 bash hpc/submit_slow_svreg_velocity_orientation_pipeline.sh
 ```
 
-It also accepts `--batch-size N` and `--window-size 4|16`, with defaults of `8`
-and `4`. In addition to the training outputs above, a successful pipeline
-creates:
+It also accepts `--batch-size N`, `--window-size 4|16`, and `--epochs N`, with
+defaults of `8`, `4`, and `29`. In addition to the training outputs above, a
+successful pipeline creates:
 
 ```text
 logs/vo_slow_svreg_pipeline_<job-id>.out
