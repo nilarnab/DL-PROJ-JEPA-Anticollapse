@@ -110,6 +110,7 @@ JOB_ID=$(sbatch --parsable \
       \"\${RESUME_ARGS[@]}\" \\
       train.run_name=\"\$RUN_NAME\" \\
       train.batch_size=$BATCH_SIZE \\
+      train.num_epochs=29 \\
       dataset.num_frames=$WINDOW_SIZE
 
     if [[ ! -f \"\$CHECKPOINT\" ]]; then
