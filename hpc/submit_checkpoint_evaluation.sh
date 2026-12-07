@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/slurm_submit_env.sh"
 
 usage() {
     cat <<'EOF'
@@ -90,15 +91,19 @@ SCORE_OUTPUT="$CHECKPOINT_DIR/${CHECKPOINT_STEM}_embedding_score.txt"
 cd "$PROJECT_DIR"
 mkdir -p logs
 
-JOB_ID=$(sbatch --parsable \
+JOB_ID=$(clean_sbatch --parsable \
   --job-name=jepa-eval \
   --account=csci_ga_3033_025-2026fa \
   --partition=c12m85-a100-1 \
   --exclude=b-32-45,b-19-9,b-19-52 \
   --gres=gpu:a100:1 \
+  --nodes=1 \
+  --ntasks=1 \
   --cpus-per-task=12 \
   --mem=64G \
   --time=02:00:00 \
+  --export=ALL \
+  --no-requeue \
   --chdir="$PROJECT_DIR" \
   --output="logs/checkpoint_eval_%j.out" \
   --error="logs/checkpoint_eval_%j.err" \

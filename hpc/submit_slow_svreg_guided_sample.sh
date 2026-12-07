@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/slurm_submit_env.sh"
 
 MODE="${1:-full}"
 if [[ "$MODE" != "full" && "$MODE" != "smoke" ]]; then
@@ -27,15 +28,18 @@ else
     TIME_LIMIT="24:00:00"
 fi
 
-JOB_ID=$(sbatch --parsable \
+JOB_ID=$(clean_sbatch --parsable \
   --job-name="$JOB_NAME" \
   --account=ds_ga_1008_002-2026fa \
   --partition=c12m85-a100-1 \
   --gres=gpu:a100:1 \
+  --nodes=1 \
+  --ntasks=1 \
   --cpus-per-task=12 \
   --mem=64G \
   --time="$TIME_LIMIT" \
-  --requeue \
+  --export=ALL \
+  --no-requeue \
   --open-mode=append \
   --chdir="$PROJECT_DIR" \
   --output="logs/guided_slow_svreg_%j.out" \

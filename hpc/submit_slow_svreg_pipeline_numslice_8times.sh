@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/slurm_submit_env.sh"
 
 usage() {
     cat <<'EOF'
@@ -85,15 +86,18 @@ if [[ ! -d "$DATA_DIR/active_matter/data/train" ]]; then
     exit 1
 fi
 
-JOB_ID=$(sbatch --parsable \
+JOB_ID=$(clean_sbatch --parsable \
   --job-name=svreg-8192-all \
   --account=ds_ga_1008_002-2026fa \
   --partition=c12m85-a100-1 \
   --gres=gpu:a100:1 \
+  --nodes=1 \
+  --ntasks=1 \
   --cpus-per-task=12 \
   --mem=64G \
   --time=24:00:00 \
-  --requeue \
+  --export=ALL \
+  --no-requeue \
   --open-mode=append \
   --chdir="$PROJECT_DIR" \
   --output="logs/slow_svreg_8192_pipeline_%j.out" \
