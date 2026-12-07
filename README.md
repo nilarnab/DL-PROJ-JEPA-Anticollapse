@@ -557,24 +557,56 @@ trains only; it does not extract embeddings or run the scorer.
 bash hpc/submit_slow_svreg_guided_sample_pipeline.sh
 ```
 
-It also accepts `--batch-size N` and `--window-size 4|16`; their defaults are
-`8` and `4`. The pipeline creates:
+The defaults are batch size `8`, window size `4`, `29` epochs, `K=1024`
+selected directions, and an `8x` candidate multiplier. Override them with
+`--batch-size N`, `--window-size 4|16`, `--epochs N`, `--num-slices K`, and
+`--candidate-multiplier R`. Projection JSON logging is disabled by default;
+enable the first `N` batches per epoch with `--projection-log-batches N`.
+
+Names include both `K` and the candidate ratio, so independently submitted
+ablations cannot overwrite each other. For example, the default pipeline
+creates:
 
 ```text
-logs/guided_slow_svreg_pipeline_<job-id>.out
-logs/guided_slow_svreg_pipeline_<job-id>.err
-checkpoints/<job-id>-slow-svreg-guided-sample/
+logs/guided-k1024-r8_pipeline_<job-id>.out
+logs/guided-k1024-r8_pipeline_<job-id>.err
+checkpoints/<job-id>-guided-k1024-r8/
 ├── best.pt -> best_1.pt
 ├── best_1.pt ... best_8.pt       up to eight ranked checkpoints
-├── embeddings.npz
-├── score.txt
+├── epoch-0010.pt, epoch-0020.pt, ...
+├── epoch-0029.pt
+├── epoch-0029_embeddings.npz
+├── epoch-0029_score.txt
 └── wandb/
-results/<job-id>-slow-svreg-guided-sample/
-└── projections.json
 ```
 
-As with the ordinary pipeline, embeddings and scores are created only if the
-training stage finishes within the job.
+When the requested epoch count is at least `29`, the pipeline always saves,
+extracts, and scores `epoch-0029.pt`. This keeps ablations at the same training
+budget even if a run is configured to continue beyond epoch 29. For runs
+shorter than 29 epochs, it evaluates `best.pt` instead. Embeddings and scores
+are created only if training finishes within the job.
+
+When projection logging is enabled, its output is:
+
+```text
+results/<job-id>-guided-k1024-r8/projections.json
+```
+
+#### Stage 1: guided candidate-ratio sweep
+
+Fix `K=1024` and submit the four candidate-ratio experiments `4`, `6`, `10`,
+and `12` with one command:
+
+```bash
+bash hpc/submit_guided_ratio_sweep.sh
+```
+
+The sweep defaults to batch size `8`, window size `4`, `29` epochs, and no
+projection JSON logging. It accepts `--batch-size N`, `--window-size 4|16`,
+`--epochs N`, and `--projection-log-batches N`, then forwards the same values
+to all four pipelines. Each job is identified independently as
+`<job-id>-guided-k1024-r<ratio>` and writes its own epoch-29 embeddings and
+score receipt.
 
 #### Evaluate an existing checkpoint
 

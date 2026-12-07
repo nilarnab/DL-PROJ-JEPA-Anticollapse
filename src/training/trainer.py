@@ -257,6 +257,11 @@ class Trainer:
         num_best_checkpoints = int(self.config.train.get("num_best_checkpoints", 1))
         if num_best_checkpoints < 1:
             raise ValueError("train.num_best_checkpoints must be at least 1")
+        checkpoint_epochs = {
+            int(value) for value in self.config.train.get("checkpoint_epochs", [])
+        }
+        if any(value < 1 for value in checkpoint_epochs):
+            raise ValueError("train.checkpoint_epochs must contain positive integers")
         run_name = str(self.config.train.get("run_name", "baseline"))
         run_dir = self.output_dir / run_name
         for epoch in range(self.start_epoch, epochs):
@@ -367,7 +372,8 @@ class Trainer:
                 epoch_number % save_every == 0 or epoch_number == epochs
             )
             ten_epoch_safety_save = epoch_number > 0 and epoch_number % 10 == 0
-            if configured_periodic_save or ten_epoch_safety_save:
+            requested_milestone_save = epoch_number in checkpoint_epochs
+            if configured_periodic_save or ten_epoch_safety_save or requested_milestone_save:
                 save_checkpoint(
                     run_dir / f"epoch-{epoch_number:04d}.pt",
                     model=self.model,
@@ -381,4 +387,6 @@ class Trainer:
                 )
                 if ten_epoch_safety_save:
                     print(f"saved safety checkpoint at epoch {epoch_number}")
+                elif requested_milestone_save:
+                    print(f"saved requested checkpoint at epoch {epoch_number}")
         return history

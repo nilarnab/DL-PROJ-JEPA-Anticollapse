@@ -221,3 +221,41 @@ def test_every_tenth_epoch_is_always_saved(tmp_path):
     payload = torch.load(checkpoint, map_location="cpu", weights_only=False)
     assert payload["epoch"] == 10
     assert not (tmp_path / "safety" / "epoch-0000.pt").exists()
+
+
+def test_requested_epoch_checkpoint_is_saved(tmp_path):
+    model = torch.nn.Linear(2, 2)
+    config = OmegaConf.create(
+        {
+            "train": {
+                "lr": 1e-3,
+                "weight_decay": 0.0,
+                "batch_size": 1,
+                "num_epochs": 29,
+                "lr_scheduler_warmup_epochs": 0,
+                "min_lr": 0.0,
+                "save_best_only": True,
+                "checkpoint_epochs": [29],
+                "run_name": "milestone",
+            },
+            "out_path": str(tmp_path),
+        }
+    )
+    trainer = Trainer(
+        model=model,
+        objective=torch.nn.Identity(),
+        train_loader=[None],
+        val_loader=[None],
+        config=config,
+        device="cpu",
+    )
+    trainer.start_epoch = 28
+    trainer.train_epoch = lambda epoch: {"loss": 1.0}
+    trainer.validate = lambda: {"loss": 1.0}
+
+    trainer.fit()
+
+    checkpoint = tmp_path / "milestone" / "epoch-0029.pt"
+    assert checkpoint.is_file()
+    payload = torch.load(checkpoint, map_location="cpu", weights_only=False)
+    assert payload["epoch"] == 29

@@ -21,6 +21,7 @@ GUIDED_DEFAULTS = (
     "train.svreg_candidate_multiplier=8",
     "train.svreg_bank_size=256",
     "train.run_name=slow-svreg-guided-sample",
+    "train.results_suffix=slow-svreg-guided-sample",
 )
 
 
@@ -84,13 +85,21 @@ def main():
 
     wandb_run, epoch_logger = initialize_wandb(config, model)
     job_id = projection_job_id()
-    projection_logger = ProjectionJSONLogger(
-        Path("results") / f"{job_id}-slow-svreg-guided-sample" / "projections.json",
-        job_id=job_id,
-        num_directions=objective.num_slices,
-        max_batches_per_epoch=int(config.train.projection_log_batches),
+    results_suffix = str(
+        config.train.get("results_suffix", "slow-svreg-guided-sample")
     )
-    print(f"projection diagnostics: {projection_logger.path}")
+    projection_log_batches = int(config.train.get("projection_log_batches", 0))
+    if projection_log_batches > 0:
+        projection_logger = ProjectionJSONLogger(
+            Path("results") / f"{job_id}-{results_suffix}" / "projections.json",
+            job_id=job_id,
+            num_directions=objective.num_slices,
+            max_batches_per_epoch=projection_log_batches,
+        )
+        print(f"projection diagnostics: {projection_logger.path}")
+    else:
+        projection_logger = None
+        print("projection diagnostics: disabled")
 
     trainer = Trainer(
         model=model,
