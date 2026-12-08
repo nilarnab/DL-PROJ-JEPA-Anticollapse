@@ -608,6 +608,25 @@ to all four pipelines. Each job is identified independently as
 `<job-id>-guided-k1024-r<ratio>` and writes its own epoch-29 embeddings and
 score receipt.
 
+#### Stage 2: guided direction-count sweep
+
+Fix the candidate multiplier at `8` and submit four experiments with
+`K=512`, `1024`, `2048`, and `4096`:
+
+```bash
+bash hpc/submit_guided_num_slices_sweep.sh
+```
+
+The sweep defaults to batch size `8`, window size `4`, `29` epochs, and no
+projection JSON logging. The shared ratio is exposed as a hyperparameter, so a
+different value can be tested with `--candidate-multiplier N`. The other
+supported options are `--batch-size N`, `--window-size 4|16`, `--epochs N`,
+and `--projection-log-batches N`.
+
+Each job gets a separate directory named
+`<job-id>-guided-k<num-slices>-r<ratio>` and automatically extracts and scores
+its epoch-29 checkpoint.
+
 #### Evaluate an existing checkpoint
 
 Use this when training has already produced a checkpoint but did not reach the
