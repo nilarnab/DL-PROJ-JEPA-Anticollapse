@@ -575,16 +575,16 @@ checkpoints/<job-id>-guided-k1024-r8/
 ├── best_1.pt ... best_8.pt       up to eight ranked checkpoints
 ├── epoch-0010.pt, epoch-0020.pt, ...
 ├── epoch-0029.pt
-├── epoch-0029_embeddings.npz
-├── epoch-0029_score.txt
+├── best_embeddings.npz
+├── best_score.txt
 └── wandb/
 ```
 
-When the requested epoch count is at least `29`, the pipeline always saves,
-extracts, and scores `epoch-0029.pt`. This keeps ablations at the same training
-budget even if a run is configured to continue beyond epoch 29. For runs
-shorter than 29 epochs, it evaluates `best.pt` instead. Embeddings and scores
-are created only if training finishes within the job.
+The pipeline always extracts and scores `best.pt`, the checkpoint with the
+lowest validation loss among all requested epochs. When the requested epoch
+count is at least `29`, it also preserves `epoch-0029.pt` as a fixed milestone
+for recovery and optional comparisons. Embeddings and scores are created only
+if training finishes within the job.
 
 When projection logging is enabled, its output is:
 
@@ -605,8 +605,8 @@ The sweep defaults to batch size `8`, window size `4`, `29` epochs, and no
 projection JSON logging. It accepts `--batch-size N`, `--window-size 4|16`,
 `--epochs N`, and `--projection-log-batches N`, then forwards the same values
 to all four pipelines. Each job is identified independently as
-`<job-id>-guided-k1024-r<ratio>` and writes its own epoch-29 embeddings and
-score receipt.
+`<job-id>-guided-k1024-r<ratio>` and writes its own embeddings and score
+receipt from the best validation checkpoint.
 
 #### Stage 2: guided direction-count sweep
 
@@ -625,7 +625,7 @@ and `--projection-log-batches N`.
 
 Each job gets a separate directory named
 `<job-id>-guided-k<num-slices>-r<ratio>` and automatically extracts and scores
-its epoch-29 checkpoint.
+its best validation checkpoint from the requested training epochs.
 
 #### Analyze projection clumping by epoch
 

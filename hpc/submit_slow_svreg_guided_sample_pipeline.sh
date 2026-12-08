@@ -67,12 +67,11 @@ PROJECT_DIR="${PROJECT_DIR:-/scratch/$USER/DL-PROJ-JEPA-Anticollapse}"
 DATA_DIR="${THE_WELL_DATA_DIR:-$PROJECT_DIR/data}"
 PYTHON="$PROJECT_DIR/.venv/bin/python"
 RUN_TAG="guided-k${NUM_SLICES}-r${CANDIDATE_MULTIPLIER}"
+EVALUATION_STEM="best"
 
 if (( EPOCHS >= 29 )); then
-    EVALUATION_STEM="epoch-0029"
     CHECKPOINT_EPOCHS="[29]"
 else
-    EVALUATION_STEM="best"
     CHECKPOINT_EPOCHS="[]"
 fi
 
@@ -145,7 +144,7 @@ JOB_ID=$(clean_sbatch --parsable \
       exit 1
     fi
 
-    echo \"=== Extracting embeddings from ${EVALUATION_STEM}.pt ===\"
+    echo \"=== Extracting embeddings from best validation checkpoint ===\"
     \"$PYTHON\" -m src.evaluation.extract_embeddings \\
       \"\$EVALUATION_CHECKPOINT\" \\
       --data \"$DATA_DIR/active_matter\" \\
