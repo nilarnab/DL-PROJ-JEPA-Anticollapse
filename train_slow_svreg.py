@@ -80,6 +80,7 @@ def initialize_wandb(config, model):
         "quantile_loss",
         "prediction_quantile_loss",
         "target_quantile_loss",
+        "original_quantile_loss",
     )
 
     def log_epoch(row):

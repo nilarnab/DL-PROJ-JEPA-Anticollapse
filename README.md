@@ -682,6 +682,34 @@ results/<job-id>-slow-svreg-quantile-q1p0/
 └── projections.json
 ```
 
+#### Guided Slow SVReg + quantile-shape ablation
+
+This combines the guided direction selector with the same quantile-shape loss.
+The quantile term is evaluated on the `K=1024` directions selected from `8192`
+candidates by the guided method. Defaults otherwise match the controlled
+29-epoch experiments: batch size `8`, window size `4`, latent dimension `128`,
+gated residual predictor, and quantile coefficient `1`.
+
+Run the complete training, best-checkpoint embedding, and scoring pipeline:
+
+```bash
+bash hpc/submit_slow_svreg_guided_quantile_pipeline.sh
+```
+
+The pipeline prints the per-epoch clumping diagnostics in its Slurm output and
+saves raw projections. Outputs are isolated under:
+
+```text
+logs/guided-quantile-k1024-r8-q1p0_pipeline_<job-id>.out
+checkpoints/<job-id>-guided-quantile-k1024-r8-q1p0/
+├── best.pt -> best_1.pt
+├── best_embeddings.npz
+├── best_score.txt
+└── wandb/
+results/<job-id>-guided-quantile-k1024-r8-q1p0/
+└── projections.json
+```
+
 #### Evaluate an existing checkpoint
 
 Use this when training has already produced a checkpoint but did not reach the

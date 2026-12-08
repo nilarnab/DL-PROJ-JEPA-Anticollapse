@@ -39,7 +39,12 @@ def build_objective(config) -> GuidedSlowSVRegLoss:
     )
 
 
-def main():
+def main(
+    experiment_defaults=GUIDED_DEFAULTS,
+    *,
+    objective_builder=build_objective,
+    regularizer_name: str = "guided_slow_svreg",
+):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, default=Path("train_activematter_fall26.yaml"))
     parser.add_argument("--data", type=Path, default=None, help="Path to the active_matter folder")
@@ -50,7 +55,7 @@ def main():
     parser.add_argument("overrides", nargs="*", help="OmegaConf dot-list overrides")
     args = parser.parse_args()
 
-    config = load_config(args.config, (*GUIDED_DEFAULTS, *args.overrides))
+    config = load_config(args.config, (*experiment_defaults, *args.overrides))
     seed_everything(int(config.train.seed))
     if args.data is None:
         well_root = os.environ.get("THE_WELL_DATA_DIR")
@@ -69,8 +74,8 @@ def main():
         num_workers=workers,
     )
     model = build_slow_svreg_jepa(config)
-    objective = build_objective(config)
-    print("regularizer: guided_slow_svreg")
+    objective = objective_builder(config)
+    print(f"regularizer: {regularizer_name}")
     print(f"SVReg sampling: {objective.sample_mode}, chunks={objective.num_chunks}")
     print(
         f"guided sampling: {objective.num_slices * objective.candidate_multiplier} "
@@ -95,6 +100,9 @@ def main():
             job_id=job_id,
             num_directions=objective.num_slices,
             max_batches_per_epoch=projection_log_batches,
+            print_epoch_statistics=bool(
+                config.train.get("projection_log_statistics", False)
+            ),
         )
         print(f"projection diagnostics: {projection_logger.path}")
     else:
