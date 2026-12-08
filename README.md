@@ -627,6 +627,25 @@ Each job gets a separate directory named
 `<job-id>-guided-k<num-slices>-r<ratio>` and automatically extracts and scores
 its epoch-29 checkpoint.
 
+#### Analyze projection clumping by epoch
+
+For a run where projection logging was enabled, summarize the values saved
+immediately before SVReg computes their standard deviation:
+
+```bash
+.venv/bin/python -m src.evaluation.analyze_projection_clumping \
+  results/<job-id>-slow-svreg-guided-sample/projections.json \
+  --output results/<job-id>-projection-clumping.csv
+```
+
+The script streams the JSON instead of loading the complete file into memory.
+For each epoch it reports the mean and median projected standard deviation, the
+percentage below the SVReg floor, the normalized largest-gap score, and the
+best two-cluster SSE improvement. Clumping percentages use the 95th percentile
+of simulated unimodal Gaussian samples with the same batch size. The
+`std>=1` columns specifically measure directions that pass SVReg's variance
+floor but still appear clumped.
+
 #### Evaluate an existing checkpoint
 
 Use this when training has already produced a checkpoint but did not reach the
