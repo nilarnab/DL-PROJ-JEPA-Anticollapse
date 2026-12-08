@@ -291,6 +291,7 @@ class Trainer:
                 "prediction_loss",
                 "svreg_loss",
                 "slow_loss",
+                "quantile_loss",
                 "variance_loss",
                 "covariance_loss",
             ):

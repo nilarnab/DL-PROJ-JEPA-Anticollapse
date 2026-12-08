@@ -57,3 +57,24 @@ def test_reopened_job_file_appends_an_epoch(tmp_path):
 
     payload = json.loads(path.read_text())
     assert [item["epoch"] for item in payload["epochs"]] == [1, 2]
+
+
+def test_projection_logger_can_print_live_epoch_statistics(tmp_path, capsys):
+    logger = ProjectionJSONLogger(
+        tmp_path / "stats.json",
+        job_id="789",
+        num_directions=4,
+        print_epoch_statistics=True,
+    )
+    logger.log_batch(
+        batch_index=0,
+        sample_ids=[str(index) for index in range(8)],
+        projections=torch.randn(8, 4),
+    )
+
+    logger.end_epoch(3)
+
+    output = capsys.readouterr().out
+    assert "projection clumping diagnostics" in output
+    assert "gap_clumped|std>=1%" in output
+    assert output.rstrip().splitlines()[-1].lstrip().startswith("3")

@@ -19,6 +19,7 @@ class ProjectionJSONLogger:
         job_id: str,
         num_directions: int,
         max_batches_per_epoch: int = 32,
+        print_epoch_statistics: bool = False,
     ):
         if num_directions < 1:
             raise ValueError("num_directions must be positive")
@@ -28,6 +29,8 @@ class ProjectionJSONLogger:
         self.job_id = str(job_id)
         self.num_directions = int(num_directions)
         self.max_batches_per_epoch = int(max_batches_per_epoch)
+        self.print_epoch_statistics = bool(print_epoch_statistics)
+        self._statistics_header_printed = False
         self._batches: dict[str, dict] = {}
 
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -96,4 +99,24 @@ class ProjectionJSONLogger:
             stream.flush()
             os.fsync(stream.fileno())
         self._has_epochs = True
+        if self.print_epoch_statistics:
+            from src.evaluation.analyze_projection_clumping import (
+                analyze_epoch,
+                format_header,
+                format_row,
+            )
+
+            row = analyze_epoch(
+                epoch_payload,
+                variance_eps=1e-4,
+                variance_floor=1.0,
+                null_samples=100_000,
+                null_percentile=95.0,
+                seed=0,
+            )
+            if not self._statistics_header_printed:
+                print("projection clumping diagnostics (training batches)")
+                print(format_header())
+                self._statistics_header_printed = True
+            print(format_row(row), flush=True)
         self._batches = {}

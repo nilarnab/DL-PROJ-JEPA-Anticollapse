@@ -646,6 +646,42 @@ of simulated unimodal Gaussian samples with the same batch size. The
 `std>=1` columns specifically measure directions that pass SVReg's variance
 floor but still appear clumped.
 
+#### Slow SVReg + quantile-shape ablation
+
+This ablation retains the ordinary, non-guided Slow SVReg configuration and
+adds a quantile-shape loss on the same random projection directions. After
+centering and standardizing each projected batch, the sorted values are matched
+to fixed standard-normal quantiles. This penalizes separated piles that can
+still satisfy SVReg's standard-deviation floor.
+
+Run the complete training, embedding, and scoring pipeline with:
+
+```bash
+bash hpc/submit_slow_svreg_quantile_pipeline.sh
+```
+
+The defaults match the ordinary Slow SVReg comparison run: batch size `8`,
+window size `4`, `29` epochs, latent dimension `128`, `K=1024`, gated residual
+predictor, and quantile coefficient `1`. The coefficient can be changed with
+`--quantile-coeff X`; batch size, window size, and epochs have their usual
+options. After every training epoch, clumping diagnostics for the recorded
+projection batches are printed directly into the Slurm `.out` log, including
+the standard-deviation, largest-gap, and two-cluster columns described above.
+Outputs are isolated under:
+
+```text
+logs/slow-svreg-quantile-q1p0_pipeline_<job-id>.out
+logs/slow-svreg-quantile-q1p0_pipeline_<job-id>.err
+checkpoints/<job-id>-slow-svreg-quantile-q1p0/
+├── best.pt -> best_1.pt
+├── best_1.pt ... best_8.pt
+├── embeddings.npz
+├── score.txt
+└── wandb/
+results/<job-id>-slow-svreg-quantile-q1p0/
+└── projections.json
+```
+
 #### Evaluate an existing checkpoint
 
 Use this when training has already produced a checkpoint but did not reach the

@@ -214,24 +214,31 @@ def analyze_file(
     return rows
 
 
-def print_rows(rows: list[dict[str, float | int]]) -> None:
-    header = (
+def format_header() -> str:
+    return (
         "epoch batches directions mean_std median_std below1% gap_mean "
         "gap_clumped% gap_clumped|std>=1% two_gain_mean two_clumped% "
         "two_clumped|std>=1%"
     )
-    print(header)
+
+
+def format_row(row: dict[str, float | int]) -> str:
+    return (
+        f"{row['epoch']:>5} {row['batches']:>7} {row['directions']:>10} "
+        f"{row['mean_std']:>8.4f} {row['median_std']:>10.4f} "
+        f"{row['std_below_floor_pct']:>7.2f} {row['mean_gap_ratio']:>8.4f} "
+        f"{row['gap_clumped_pct']:>12.2f} "
+        f"{row['gap_clumped_among_std_ge_floor_pct']:>19.2f} "
+        f"{row['mean_two_cluster_gain']:>13.4f} "
+        f"{row['two_cluster_clumped_pct']:>12.2f} "
+        f"{row['two_cluster_clumped_among_std_ge_floor_pct']:>19.2f}"
+    )
+
+
+def print_rows(rows: list[dict[str, float | int]]) -> None:
+    print(format_header())
     for row in rows:
-        print(
-            f"{row['epoch']:>5} {row['batches']:>7} {row['directions']:>10} "
-            f"{row['mean_std']:>8.4f} {row['median_std']:>10.4f} "
-            f"{row['std_below_floor_pct']:>7.2f} {row['mean_gap_ratio']:>8.4f} "
-            f"{row['gap_clumped_pct']:>12.2f} "
-            f"{row['gap_clumped_among_std_ge_floor_pct']:>19.2f} "
-            f"{row['mean_two_cluster_gain']:>13.4f} "
-            f"{row['two_cluster_clumped_pct']:>12.2f} "
-            f"{row['two_cluster_clumped_among_std_ge_floor_pct']:>19.2f}"
-        )
+        print(format_row(row))
 
 
 def main() -> None:

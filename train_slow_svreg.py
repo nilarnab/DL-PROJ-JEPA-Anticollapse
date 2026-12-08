@@ -77,6 +77,9 @@ def initialize_wandb(config, model):
         "original_below_floor_count",
         "guided_below_floor_count",
         "below_floor_improvement_pct",
+        "quantile_loss",
+        "prediction_quantile_loss",
+        "target_quantile_loss",
     )
 
     def log_epoch(row):
@@ -105,7 +108,12 @@ def projection_job_id() -> str:
     return f"local-{timestamp}-{os.getpid()}"
 
 
-def main(experiment_defaults=EXPERIMENT_DEFAULTS):
+def main(
+    experiment_defaults=EXPERIMENT_DEFAULTS,
+    *,
+    objective_builder=build_objective,
+    regularizer_name: str = "slow_svreg",
+):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, default=Path("train_activematter_fall26.yaml"))
     parser.add_argument("--data", type=Path, default=None, help="Path to the active_matter folder")
@@ -139,8 +147,8 @@ def main(experiment_defaults=EXPERIMENT_DEFAULTS):
         num_workers=workers,
     )
     model = build_slow_svreg_jepa(config)
-    objective = build_objective(config)
-    print("regularizer: slow_svreg")
+    objective = objective_builder(config)
+    print(f"regularizer: {regularizer_name}")
     included_fields = config.dataset.get("included_fields")
     if included_fields is None:
         print(f"input fields: all ({config.dataset.num_chans} channels)")
@@ -166,6 +174,9 @@ def main(experiment_defaults=EXPERIMENT_DEFAULTS):
             job_id=job_id,
             num_directions=objective.num_slices,
             max_batches_per_epoch=projection_log_batches,
+            print_epoch_statistics=bool(
+                config.train.get("projection_log_statistics", False)
+            ),
         )
         print(f"projection diagnostics: {projection_logger.path}")
     else:
