@@ -90,7 +90,7 @@ JOB_ID=$(clean_sbatch --parsable \
   --mem=64G \
   --time=24:00:00 \
   --export=ALL \
-  --no-requeue \
+  --requeue \
   --open-mode=append \
   --chdir="$PROJECT_DIR" \
   --output="logs/slow_svreg_pipeline_%j.out" \

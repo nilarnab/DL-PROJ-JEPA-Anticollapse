@@ -39,7 +39,7 @@ JOB_ID=$(clean_sbatch --parsable \
   --mem=64G \
   --time="$TIME_LIMIT" \
   --export=ALL \
-  --no-requeue \
+  --requeue \
   --open-mode=append \
   --chdir="$PROJECT_DIR" \
   --output="logs/guided_slow_svreg_%j.out" \

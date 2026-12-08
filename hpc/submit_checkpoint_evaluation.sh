@@ -103,7 +103,7 @@ JOB_ID=$(clean_sbatch --parsable \
   --mem=64G \
   --time=02:00:00 \
   --export=ALL \
-  --no-requeue \
+  --requeue \
   --chdir="$PROJECT_DIR" \
   --output="logs/checkpoint_eval_%j.out" \
   --error="logs/checkpoint_eval_%j.err" \
