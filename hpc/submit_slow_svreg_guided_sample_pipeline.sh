@@ -10,6 +10,7 @@ Options:
   --batch-size N              Samples per GPU batch (default: 8)
   --window-size N             Context and target frames; supported: 4 or 16 (default: 4)
   --epochs N                  Training epochs (default: 29)
+  --max-hours N               Slurm wall-time limit in hours (default: 24)
   --num-slices N              Selected SVReg directions K (default: 1024)
   --candidate-multiplier N    Candidate-to-selected ratio (default: 8)
   --projection-log-batches N  Save projections for first N batches/epoch (default: 0)
@@ -20,6 +21,7 @@ EOF
 BATCH_SIZE=8
 WINDOW_SIZE=4
 EPOCHS=29
+MAX_HOURS=24
 NUM_SLICES=1024
 CANDIDATE_MULTIPLIER=8
 PROJECTION_LOG_BATCHES=0
@@ -29,6 +31,7 @@ while [[ $# -gt 0 ]]; do
         --batch-size) BATCH_SIZE="${2:?Missing value for --batch-size}"; shift 2 ;;
         --window-size) WINDOW_SIZE="${2:?Missing value for --window-size}"; shift 2 ;;
         --epochs) EPOCHS="${2:?Missing value for --epochs}"; shift 2 ;;
+        --max-hours) MAX_HOURS="${2:?Missing value for --max-hours}"; shift 2 ;;
         --num-slices) NUM_SLICES="${2:?Missing value for --num-slices}"; shift 2 ;;
         --candidate-multiplier)
             CANDIDATE_MULTIPLIER="${2:?Missing value for --candidate-multiplier}"
@@ -51,6 +54,7 @@ positive_integer "$BATCH_SIZE" || { echo "--batch-size must be positive" >&2; ex
     echo "--window-size must be 4 or 16" >&2; exit 2;
 }
 positive_integer "$EPOCHS" || { echo "--epochs must be positive" >&2; exit 2; }
+positive_integer "$MAX_HOURS" || { echo "--max-hours must be positive" >&2; exit 2; }
 positive_integer "$NUM_SLICES" || { echo "--num-slices must be positive" >&2; exit 2; }
 positive_integer "$CANDIDATE_MULTIPLIER" || {
     echo "--candidate-multiplier must be positive" >&2; exit 2;
@@ -95,7 +99,7 @@ JOB_ID=$(clean_sbatch --parsable \
   --ntasks=1 \
   --cpus-per-task=12 \
   --mem=64G \
-  --time=24:00:00 \
+  --time="${MAX_HOURS}:00:00" \
   --export=ALL \
   --requeue \
   --open-mode=append \
@@ -166,7 +170,7 @@ JOB_ID=$(clean_sbatch --parsable \
 
 RUN_DIR="$PROJECT_DIR/checkpoints/${JOB_ID}-${RUN_TAG}"
 echo "Submitted guided Slow SVReg pipeline: $JOB_ID"
-echo "Configuration: K=$NUM_SLICES, candidate ratio=$CANDIDATE_MULTIPLIER, epochs=$EPOCHS"
+echo "Configuration: K=$NUM_SLICES, candidate ratio=$CANDIDATE_MULTIPLIER, epochs=$EPOCHS, max hours=$MAX_HOURS"
 echo "Follow: tail -f $PROJECT_DIR/logs/${RUN_TAG}_pipeline_${JOB_ID}.out"
 echo "Evaluation checkpoint: $RUN_DIR/${EVALUATION_STEM}.pt"
 echo "Score: $RUN_DIR/${EVALUATION_STEM}_score.txt"

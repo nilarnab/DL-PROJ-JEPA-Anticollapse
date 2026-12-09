@@ -10,6 +10,7 @@ Options:
   --batch-size N       Samples per GPU batch (default: 8)
   --window-size N      Context and target frames; supported: 4 or 16 (default: 4)
   --epochs N           Training epochs (default: 29)
+  --max-hours N        Slurm wall-time limit in hours (default: 24)
   --quantile-coeff X   Quantile-shape loss coefficient (default: 1.0)
   -h, --help           Show this help
 EOF
@@ -18,6 +19,7 @@ EOF
 BATCH_SIZE=8
 WINDOW_SIZE=4
 EPOCHS=29
+MAX_HOURS=24
 QUANTILE_COEFF=1.0
 
 while [[ $# -gt 0 ]]; do
@@ -25,6 +27,7 @@ while [[ $# -gt 0 ]]; do
         --batch-size) BATCH_SIZE="${2:?Missing value for --batch-size}"; shift 2 ;;
         --window-size) WINDOW_SIZE="${2:?Missing value for --window-size}"; shift 2 ;;
         --epochs) EPOCHS="${2:?Missing value for --epochs}"; shift 2 ;;
+        --max-hours) MAX_HOURS="${2:?Missing value for --max-hours}"; shift 2 ;;
         --quantile-coeff)
             QUANTILE_COEFF="${2:?Missing value for --quantile-coeff}"
             shift 2
@@ -42,6 +45,9 @@ done
 }
 [[ "$EPOCHS" =~ ^[1-9][0-9]*$ ]] || {
     echo "--epochs must be a positive integer" >&2; exit 2;
+}
+[[ "$MAX_HOURS" =~ ^[1-9][0-9]*$ ]] || {
+    echo "--max-hours must be a positive integer" >&2; exit 2;
 }
 [[ "$QUANTILE_COEFF" =~ ^[0-9]+([.][0-9]+)?$ ]] || {
     echo "--quantile-coeff must be a nonnegative number" >&2; exit 2;
@@ -73,7 +79,7 @@ JOB_ID=$(clean_sbatch --parsable \
   --ntasks=1 \
   --cpus-per-task=12 \
   --mem=64G \
-  --time=24:00:00 \
+  --time="${MAX_HOURS}:00:00" \
   --export=ALL \
   --requeue \
   --open-mode=append \
@@ -141,7 +147,7 @@ JOB_ID=$(clean_sbatch --parsable \
 
 RUN_DIR="$PROJECT_DIR/checkpoints/${JOB_ID}-${RUN_TAG}"
 echo "Submitted Slow SVReg + quantile pipeline: $JOB_ID"
-echo "Configuration: batch=$BATCH_SIZE, window=$WINDOW_SIZE, epochs=$EPOCHS, K=1024, quantile=$QUANTILE_COEFF"
+echo "Configuration: batch=$BATCH_SIZE, window=$WINDOW_SIZE, epochs=$EPOCHS, max hours=$MAX_HOURS, K=1024, quantile=$QUANTILE_COEFF"
 echo "Follow: tail -f $PROJECT_DIR/logs/${RUN_TAG}_pipeline_${JOB_ID}.out"
 echo "Best checkpoint: $RUN_DIR/best.pt"
 echo "Score: $RUN_DIR/score.txt"

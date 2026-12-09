@@ -560,7 +560,8 @@ bash hpc/submit_slow_svreg_guided_sample_pipeline.sh
 The defaults are batch size `8`, window size `4`, `29` epochs, `K=1024`
 selected directions, and an `8x` candidate multiplier. Override them with
 `--batch-size N`, `--window-size 4|16`, `--epochs N`, `--num-slices K`, and
-`--candidate-multiplier R`. Projection JSON logging is disabled by default;
+`--candidate-multiplier R`. Use `--max-hours N` to set the Slurm wall-time
+request; its default is `24`. Projection JSON logging is disabled by default;
 enable the first `N` batches per epoch with `--projection-log-batches N`.
 
 Names include both `K` and the candidate ratio, so independently submitted
@@ -603,8 +604,8 @@ bash hpc/submit_guided_ratio_sweep.sh
 
 The sweep defaults to batch size `8`, window size `4`, `29` epochs, and no
 projection JSON logging. It accepts `--batch-size N`, `--window-size 4|16`,
-`--epochs N`, and `--projection-log-batches N`, then forwards the same values
-to all four pipelines. Each job is identified independently as
+`--epochs N`, `--max-hours N`, and `--projection-log-batches N`, then forwards
+the same values to all four pipelines. Each job is identified independently as
 `<job-id>-guided-k1024-r<ratio>` and writes its own embeddings and score
 receipt from the best validation checkpoint.
 
@@ -621,7 +622,7 @@ The sweep defaults to batch size `8`, window size `4`, `29` epochs, and no
 projection JSON logging. The shared ratio is exposed as a hyperparameter, so a
 different value can be tested with `--candidate-multiplier N`. The other
 supported options are `--batch-size N`, `--window-size 4|16`, `--epochs N`,
-and `--projection-log-batches N`.
+`--max-hours N`, and `--projection-log-batches N`.
 
 Each job gets a separate directory named
 `<job-id>-guided-k<num-slices>-r<ratio>` and automatically extracts and scores
@@ -664,7 +665,8 @@ The defaults match the ordinary Slow SVReg comparison run: batch size `8`,
 window size `4`, `29` epochs, latent dimension `128`, `K=1024`, gated residual
 predictor, and quantile coefficient `1`. The coefficient can be changed with
 `--quantile-coeff X`; batch size, window size, and epochs have their usual
-options. After every training epoch, clumping diagnostics for the recorded
+options. `--max-hours N` controls the Slurm wall-time request and defaults to
+`24`. After every training epoch, clumping diagnostics for the recorded
 projection batches are printed directly into the Slurm `.out` log, including
 the standard-deviation, largest-gap, and two-cluster columns described above.
 Outputs are isolated under:
@@ -695,6 +697,9 @@ Run the complete training, best-checkpoint embedding, and scoring pipeline:
 ```bash
 bash hpc/submit_slow_svreg_guided_quantile_pipeline.sh
 ```
+
+The pipeline accepts `--max-hours N` for its Slurm wall-time request and
+defaults to `24` hours.
 
 The pipeline prints the per-epoch clumping diagnostics in its Slurm output and
 saves raw projections. Outputs are isolated under:
