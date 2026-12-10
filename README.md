@@ -425,7 +425,17 @@ logging disabled. Batch size, window size, and epochs are configurable:
 bash hpc/submit_slow_svreg_pipeline_numslice_8times.sh \
   --batch-size 8 \
   --window-size 4 \
-  --epochs 29
+  --epochs 29 \
+  --max-hours 24
+```
+
+`--max-hours N` controls the Slurm wall-time request and defaults to `24`.
+For example, a 100-epoch, 48-hour run is:
+
+```bash
+bash hpc/submit_slow_svreg_pipeline_numslice_8times.sh \
+  --epochs 100 \
+  --max-hours 48
 ```
 
 Projection logging is opt-in because every recorded sample contains 8,192

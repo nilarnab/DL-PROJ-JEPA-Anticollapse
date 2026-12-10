@@ -10,6 +10,7 @@ Options:
   --batch-size N    Samples per GPU batch (default: 8)
   --window-size N   Consecutive context frames; supported: 4 or 16 (default: 4)
   --epochs N        Number of training epochs (default: 29)
+  --max-hours N     Slurm wall-time limit in hours (default: 24)
   --log-projections Save the first 4 batches of projections per epoch
                     (default: disabled)
   -h, --help        Show this help
@@ -19,6 +20,7 @@ EOF
 BATCH_SIZE=8
 WINDOW_SIZE=4
 EPOCHS=29
+MAX_HOURS=24
 PROJECTION_LOG_BATCHES=0
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -35,6 +37,11 @@ while [[ $# -gt 0 ]]; do
         --epochs)
             [[ $# -ge 2 ]] || { echo "Missing value for --epochs" >&2; exit 2; }
             EPOCHS="$2"
+            shift 2
+            ;;
+        --max-hours)
+            [[ $# -ge 2 ]] || { echo "Missing value for --max-hours" >&2; exit 2; }
+            MAX_HOURS="$2"
             shift 2
             ;;
         --log-projections)
@@ -63,6 +70,10 @@ if [[ "$WINDOW_SIZE" != "4" && "$WINDOW_SIZE" != "16" ]]; then
 fi
 if [[ ! "$EPOCHS" =~ ^[1-9][0-9]*$ ]]; then
     echo "--epochs must be a positive integer" >&2
+    exit 2
+fi
+if [[ ! "$MAX_HOURS" =~ ^[1-9][0-9]*$ ]]; then
+    echo "--max-hours must be a positive integer" >&2
     exit 2
 fi
 
@@ -95,7 +106,7 @@ JOB_ID=$(clean_sbatch --parsable \
   --ntasks=1 \
   --cpus-per-task=12 \
   --mem=64G \
-  --time=24:00:00 \
+  --time="${MAX_HOURS}:00:00" \
   --export=ALL \
   --requeue \
   --open-mode=append \
@@ -177,6 +188,7 @@ echo "Submitted 8192-direction Slow SVReg pipeline: $JOB_ID"
 echo "Batch size: $BATCH_SIZE"
 echo "Window size: $WINDOW_SIZE context frames + $WINDOW_SIZE target frames"
 echo "Epochs: $EPOCHS"
+echo "Max hours: $MAX_HOURS"
 echo "Projection logging batches per epoch: $PROJECTION_LOG_BATCHES"
 echo "Follow it with: tail -f $PROJECT_DIR/logs/slow_svreg_8192_pipeline_${JOB_ID}.out"
 echo "Check status with: squeue -j $JOB_ID"
