@@ -7,6 +7,7 @@ usage() {
 Usage: bash hpc/submit_slow_svreg_guided_ema_pipeline.sh [options]
 
 Options:
+  --account NAME              Slurm account (default: csci_ga_3033_025-2026fa)
   --batch-size N              Samples per GPU batch (default: 8)
   --window-size N             Context and target frames; supported: 4 or 16 (default: 4)
   --epochs N                  Training epochs (default: 29)
@@ -19,6 +20,7 @@ Options:
 EOF
 }
 
+SLURM_ACCOUNT=csci_ga_3033_025-2026fa
 BATCH_SIZE=8
 WINDOW_SIZE=4
 EPOCHS=29
@@ -30,6 +32,7 @@ PROJECTION_LOG_BATCHES=0
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
+        --account) SLURM_ACCOUNT="${2:?Missing value for --account}"; shift 2 ;;
         --batch-size) BATCH_SIZE="${2:?Missing value for --batch-size}"; shift 2 ;;
         --window-size) WINDOW_SIZE="${2:?Missing value for --window-size}"; shift 2 ;;
         --epochs) EPOCHS="${2:?Missing value for --epochs}"; shift 2 ;;
@@ -96,7 +99,7 @@ fi
 
 JOB_ID=$(clean_sbatch --parsable \
   --job-name="g-ema-k${NUM_SLICES}-r${CANDIDATE_MULTIPLIER}" \
-  --account=ds_ga_1008_002-2026fa \
+  --account="$SLURM_ACCOUNT" \
   --partition=c12m85-a100-1 \
   --gres=gpu:a100:1 \
   --nodes=1 \
@@ -168,7 +171,7 @@ JOB_ID=$(clean_sbatch --parsable \
 
 RUN_DIR="$PROJECT_DIR/checkpoints/${JOB_ID}-${RUN_TAG}"
 echo "Submitted guided Slow SVReg + EMA pipeline: $JOB_ID"
-echo "Configuration: K=$NUM_SLICES, ratio=$CANDIDATE_MULTIPLIER, EMA=$EMA_DECAY, batch=$BATCH_SIZE, epochs=$EPOCHS, max hours=$MAX_HOURS"
+echo "Configuration: account=$SLURM_ACCOUNT, K=$NUM_SLICES, ratio=$CANDIDATE_MULTIPLIER, EMA=$EMA_DECAY, batch=$BATCH_SIZE, epochs=$EPOCHS, max hours=$MAX_HOURS"
 echo "Follow: tail -f $PROJECT_DIR/logs/${RUN_TAG}_pipeline_${JOB_ID}.out"
 echo "Best checkpoint: $RUN_DIR/best.pt"
 echo "Score: $RUN_DIR/score.txt"
