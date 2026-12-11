@@ -114,6 +114,7 @@ def main(
     *,
     objective_builder=build_objective,
     regularizer_name: str = "slow_svreg",
+    model_builder=build_slow_svreg_jepa,
 ):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, default=Path("train_activematter_fall26.yaml"))
@@ -147,7 +148,7 @@ def main(
         training=True,
         num_workers=workers,
     )
-    model = build_slow_svreg_jepa(config)
+    model = model_builder(config)
     objective = objective_builder(config)
     print(f"regularizer: {regularizer_name}")
     included_fields = config.dataset.get("included_fields")
@@ -165,6 +166,13 @@ def main(
     )
     print(f"encoder parameters: {sum(p.numel() for p in model.encoder.parameters()):,}")
     print(f"predictor parameters: {sum(p.numel() for p in model.predictor.parameters()):,}")
+    if hasattr(model, "target_encoder"):
+        print(
+            "target encoder: EMA "
+            f"(decay={model.ema_decay:g}, frozen parameters="
+            f"{sum(p.numel() for p in model.target_encoder.parameters()):,})"
+        )
+        print("embedding export encoder: EMA target")
     wandb_run, epoch_logger = initialize_wandb(config, model)
     job_id = projection_job_id()
     results_suffix = str(config.train.get("results_suffix", "slow-svreg"))

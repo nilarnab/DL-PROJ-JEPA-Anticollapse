@@ -48,8 +48,11 @@ class Trainer:
         self.objective.to(self.device)
 
         train_config = config.train
+        trainable_parameters = [
+            parameter for parameter in self.model.parameters() if parameter.requires_grad
+        ]
         self.optimizer = torch.optim.AdamW(
-            self.model.parameters(),
+            trainable_parameters,
             lr=float(train_config.lr),
             weight_decay=float(train_config.weight_decay),
             betas=(0.9, 0.95),
@@ -219,6 +222,11 @@ class Trainer:
             should_update = (batch_index + 1) % self.accumulation_steps == 0 or final_batch
             if should_update:
                 self.optimizer.step()
+                update_target_encoder = getattr(
+                    self.model, "update_target_encoder", None
+                )
+                if update_target_encoder is not None:
+                    update_target_encoder()
                 self.optimizer.zero_grad(set_to_none=True)
                 self.scheduler.step()
                 self.global_step += 1

@@ -408,6 +408,125 @@ The embedding and score files are produced only after training finishes
 successfully. If Slurm stops the job at its time limit during training, evaluate
 the saved checkpoint separately with `submit_checkpoint_evaluation.sh`.
 
+#### EMA-teacher Slow SVReg ablation
+
+This separate ablation uses the ordinary Slow SVReg loss and gated residual
+predictor, but computes target embeddings with a frozen teacher encoder. After
+each optimizer update, the teacher parameters are updated from the online
+encoder with exponential moving average (EMA). Downstream embeddings are
+exported from the EMA teacher.
+
+Run the complete pipeline with:
+
+```bash
+bash hpc/submit_slow_svreg_ema_pipeline.sh
+```
+
+Defaults are batch size `8`, window size `4`, `29` epochs, a 24-hour wall time,
+and EMA decay `0.996`. For example:
+
+```bash
+bash hpc/submit_slow_svreg_ema_pipeline.sh \
+  --epochs 100 \
+  --max-hours 48 \
+  --ema-decay 0.996
+```
+
+The pipeline selects and scores the best validation checkpoint. It creates:
+
+```text
+logs/slow-svreg-ema-d0p996_pipeline_<job-id>.out
+logs/slow-svreg-ema-d0p996_pipeline_<job-id>.err
+checkpoints/<job-id>-slow-svreg-ema-d0p996/
+├── best.pt -> best_1.pt
+├── best_1.pt ... best_8.pt       up to eight ranked validation checkpoints
+├── epoch-0010.pt, epoch-0020.pt, ...
+├── epoch-0029.pt                 when the run reaches epoch 29
+├── embeddings.npz               EMA teacher embeddings
+├── score.txt
+└── wandb/
+```
+
+Every checkpoint contains both the online and EMA target encoders, plus the
+optimizer, scheduler, epoch, global step, configuration, and validation losses.
+Projection logging is disabled by default and can be enabled with
+`--projection-log-batches N`.
+
+##### Guided Slow SVReg + EMA teacher
+
+This combines the guided `8192 -> 1024` direction selection with the EMA target
+encoder. Run its complete pipeline with:
+
+```bash
+bash hpc/submit_slow_svreg_guided_ema_pipeline.sh
+```
+
+Defaults are batch size `8`, window size `4`, `29` epochs, candidate ratio `8`,
+`1024` selected directions, EMA decay `0.996`, and projection logging disabled.
+A longer run can be submitted with:
+
+```bash
+bash hpc/submit_slow_svreg_guided_ema_pipeline.sh \
+  --epochs 100 \
+  --max-hours 48
+```
+
+It creates:
+
+```text
+logs/guided-ema-k1024-r8-d0p996_pipeline_<job-id>.out
+logs/guided-ema-k1024-r8-d0p996_pipeline_<job-id>.err
+checkpoints/<job-id>-guided-ema-k1024-r8-d0p996/
+├── best.pt -> best_1.pt
+├── best_1.pt ... best_8.pt
+├── epoch-0010.pt, epoch-0020.pt, ...
+├── epoch-0029.pt
+├── embeddings.npz
+├── score.txt
+└── wandb/
+```
+
+##### Quantile Slow SVReg + EMA teacher
+
+This combines the quantile-shape loss with the EMA target encoder. Run its
+complete pipeline with:
+
+```bash
+bash hpc/submit_slow_svreg_quantile_ema_pipeline.sh
+```
+
+Defaults are batch size `8`, window size `4`, `29` epochs, quantile coefficient
+`1.0`, `1024` directions, and EMA decay `0.996`. It records projections for the
+first 32 training batches per epoch by default. Disable them with
+`--projection-log-batches 0`.
+
+```bash
+bash hpc/submit_slow_svreg_quantile_ema_pipeline.sh \
+  --epochs 100 \
+  --max-hours 48
+```
+
+It creates:
+
+```text
+logs/slow-svreg-quantile-ema-q1p0-d0p996_pipeline_<job-id>.out
+logs/slow-svreg-quantile-ema-q1p0-d0p996_pipeline_<job-id>.err
+checkpoints/<job-id>-slow-svreg-quantile-ema-q1p0-d0p996/
+├── best.pt -> best_1.pt
+├── best_1.pt ... best_8.pt
+├── epoch-0010.pt, epoch-0020.pt, ...
+├── epoch-0029.pt
+├── embeddings.npz
+├── score.txt
+└── wandb/
+results/<job-id>-slow-svreg-quantile-ema-q1p0-d0p996/
+└── projections.json
+```
+
+Both pipelines score the best validation checkpoint and export embeddings from
+its EMA target encoder. Their checkpoints contain both encoders and all state
+needed to resume training.
+
 #### Wide Slow SVReg: 8,192 random directions
 
 This control uses ordinary Slow SVReg with all 8,192 random directions in the
