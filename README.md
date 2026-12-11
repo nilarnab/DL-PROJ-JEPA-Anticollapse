@@ -877,6 +877,40 @@ The same command can evaluate `best_2.pt` through `best_8.pt`; for example,
 `best_2.pt` produces `best_2_embedding.npz` and
 `best_2_embedding_score.txt`.
 
+#### Evaluate every checkpoint in one folder
+
+Submit one GPU job that scores every top-level `.pt` file in a checkpoint
+folder:
+
+```bash
+bash hpc/submit_bulk_checkpoint_evaluation.sh \
+  "checkpoints/<job-id>-guided-k1024-r8"
+```
+
+Only files matching `FOLDER/*.pt` are considered; nested directories are not
+searched. The script prints the complete checkpoint list before submitting and
+the job prints it again before evaluation. The DL Slurm account
+`csci_ga_3033_025-2026fa` is used by default.
+
+For every `x.pt`, the job creates:
+
+```text
+x_embedding_bulk.npz
+x_score_bulk.txt
+```
+
+It continually updates the combined file:
+
+```text
+FOLDER/score_bulk.csv
+```
+
+The CSV contains checkpoint path, checkpoint filename, and the alpha, zeta,
+and combined MSE for both the linear and kNN probes. Existing outputs newer
+than their checkpoint are reused, making a requeued job resumable. Pass
+`--overwrite` to recompute everything, or change the wall time with
+`--max-hours N`.
+
 Monitor any submitted job with:
 
 ```bash
