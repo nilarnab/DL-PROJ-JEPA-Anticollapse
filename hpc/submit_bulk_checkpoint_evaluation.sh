@@ -6,17 +6,19 @@ usage() {
     cat <<'EOF'
 Usage: bash hpc/submit_bulk_checkpoint_evaluation.sh FOLDER [options]
 
-Scores every top-level FOLDER/*.pt checkpoint. Nested directories are ignored.
+Scores every top-level FOLDER/*.pt checkpoint on validation only. Nested
+directories are ignored. This script never evaluates the test split.
 
 Options:
   --account NAME   Slurm account (default: csci_ga_3033_025-2026fa)
   --data PATH      Active-matter folder (default: <project>/data/active_matter)
   --workers N      Embedding dataloader workers (default: 12)
   --max-hours N    Slurm wall-time limit in hours (default: 48)
-  --overwrite      Recompute existing embeddings and scores
+  --overwrite      Recompute existing embeddings and validation scores
   -h, --help       Show this help
 
-For each x.pt, this creates x_embedding_bulk.npz and x_score_bulk.txt.
+Existing x_embedding_bulk.npz files are reused. For each x.pt, this creates a
+validation-only x_score_bulk.txt.
 The combined table is written to FOLDER/score_bulk.csv.
 EOF
 }
@@ -78,18 +80,47 @@ done
 
 echo "Considering ${#VALID_CHECKPOINTS[@]} top-level checkpoint(s); nested folders are ignored:"
 printf '  %s\n' "${VALID_CHECKPOINTS[@]}"
+echo "Scoring split: validation (test is never used)"
+
+MISSING_EMBEDDINGS=()
+for checkpoint in "${VALID_CHECKPOINTS[@]}"; do
+    embedding="${checkpoint%.pt}_embedding_bulk.npz"
+    if [[ -n "$OVERWRITE_FLAG" || ! -f "$embedding" ]]; then
+        MISSING_EMBEDDINGS+=("$embedding")
+    fi
+done
+
+if (( ${#MISSING_EMBEDDINGS[@]} == 0 )); then
+    JOB_NAME=jepa-bulk-val
+    DEVICE=cpu
+    RESOURCE_ARGS=(
+      --partition=n2c48m24
+      --cpus-per-task=12
+      --mem=24G
+    )
+    echo "Execution mode: CPU scoring only (all embeddings already exist)"
+else
+    JOB_NAME=jepa-bulk-eval
+    DEVICE=cuda
+    RESOURCE_ARGS=(
+      --partition=c12m85-a100-1
+      --gres=gpu:a100:1
+      --cpus-per-task=12
+      --mem=64G
+    )
+    echo "Execution mode: GPU extraction + validation scoring"
+    echo "Missing or forced embedding files: ${#MISSING_EMBEDDINGS[@]}"
+    printf '  %s\n' "${MISSING_EMBEDDINGS[@]}"
+fi
 
 cd "$PROJECT_DIR"
 mkdir -p logs
 JOB_ID=$(clean_sbatch --parsable \
-  --job-name=jepa-bulk-eval \
+  --job-name="$JOB_NAME" \
   --account="$SLURM_ACCOUNT" \
-  --partition=c12m85-a100-1 \
-  --gres=gpu:a100:1 \
   --nodes=1 \
   --ntasks=1 \
-  --cpus-per-task=12 \
-  --mem=64G \
+  "${RESOURCE_ARGS[@]}" \
   --time="${MAX_HOURS}:00:00" \
   --export=ALL \
   --requeue \
@@ -100,15 +131,21 @@ JOB_ID=$(clean_sbatch --parsable \
   --wrap="
     set -euo pipefail
     export PYTHONUNBUFFERED=1
-    \"$PYTHON\" -c \"import torch; assert torch.cuda.is_available(); print(torch.cuda.get_device_name(0))\"
+    if [[ \"$DEVICE\" == \"cuda\" ]]; then
+      \"$PYTHON\" -c \"import torch; assert torch.cuda.is_available(); print(torch.cuda.get_device_name(0))\"
+    else
+      echo \"CPU-only validation scoring; reusing all existing embeddings\"
+    fi
     \"$PYTHON\" -m src.evaluation.bulk_score_checkpoints \\
       \"$FOLDER\" \\
       --data \"$DATA_DIR\" \\
-      --device cuda \\
+      --device $DEVICE \\
       --workers $WORKERS $OVERWRITE_FLAG
   ")
 
 echo "Submitted bulk checkpoint evaluation: $JOB_ID"
 echo "Account: $SLURM_ACCOUNT"
+echo "Scoring split: validation only"
+echo "Execution device: $DEVICE"
 echo "Follow: tail -f $PROJECT_DIR/logs/bulk_checkpoint_eval_${JOB_ID}.out"
 echo "Combined CSV: $FOLDER/score_bulk.csv"

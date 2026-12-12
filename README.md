@@ -880,7 +880,7 @@ The same command can evaluate `best_2.pt` through `best_8.pt`; for example,
 #### Evaluate every checkpoint in one folder
 
 Submit one GPU job that scores every top-level `.pt` file in a checkpoint
-folder:
+folder using the validation split:
 
 ```bash
 bash hpc/submit_bulk_checkpoint_evaluation.sh \
@@ -891,6 +891,10 @@ Only files matching `FOLDER/*.pt` are considered; nested directories are not
 searched. The script prints the complete checkpoint list before submitting and
 the job prints it again before evaluation. The DL Slurm account
 `csci_ga_3033_025-2026fa` is used by default.
+
+The bulk evaluator is validation-only and never accesses test scores. Use its
+CSV for checkpoint selection, then run `score.py --test` once for the selected
+checkpoint.
 
 For every `x.pt`, the job creates:
 
@@ -905,11 +909,18 @@ It continually updates the combined file:
 FOLDER/score_bulk.csv
 ```
 
-The CSV contains checkpoint path, checkpoint filename, and the alpha, zeta,
-and combined MSE for both the linear and kNN probes. Existing outputs newer
-than their checkpoint are reused, making a requeued job resumable. Pass
-`--overwrite` to recompute everything, or change the wall time with
-`--max-hours N`.
+The CSV contains checkpoint path, checkpoint filename, and the validation
+alpha, zeta, and combined MSE for both the linear and kNN probes. Existing
+`x_embedding_bulk.npz` files are reused without regeneration. Existing score
+files are reused only when they explicitly contain `MSE on val`; legacy test
+score files are overwritten with validation results. Pass `--overwrite` to
+recompute everything, or change the wall time with `--max-hours N`.
+
+Resource selection is automatic. When every checkpoint already has an
+`x_embedding_bulk.npz`, the script submits a CPU-only job to `n2c48m24` and
+requests no GPU. If at least one embedding is missing (or `--overwrite` is
+passed), it requests an A100 and extracts only the missing embeddings before
+validation scoring.
 
 Monitor any submitted job with:
 

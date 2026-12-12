@@ -61,14 +61,14 @@ def parse_score_text(text: str) -> dict[str, float]:
 
 
 def format_score_text(embedding_path: Path, data_dir: Path) -> tuple[str, dict[str, float]]:
-    """Run the official scorer and reproduce its table and receipt output."""
+    """Run the official scorer on validation and reproduce its table output."""
     (frames, dimensions), (penalty, linear), (neighbors, knn) = score_module.score(
         embedding_path,
         data_dir,
-        split="test",
+        split="val",
     )
     output = [
-        "MSE on test",
+        "MSE on val",
         (
             f"{'file':<24} {'F':>2} {'linear α':>9} {'linear ζ':>9} "
             f"{'linear':>7} {'λ':>6} {'kNN α':>7} {'kNN ζ':>7} "
@@ -81,21 +81,14 @@ def format_score_text(embedding_path: Path, data_dir: Path) -> tuple[str, dict[s
             f"{neighbors:3d}"
         ),
         "",
-        (
-            f"receipt {embedding_path.name}  "
-            f"file {score_module.fingerprint(embedding_path)}  "
-            f"score.py {score_module.fingerprint(score_module.__file__)}  "
-            f"F {frames}  d {dimensions}  linear {linear.mean():.4f}  "
-            f"kNN {knn.mean():.4f}"
-        ),
-        "",
     ]
     text = "\n".join(output)
     return text, parse_score_text(text)
 
 
-def is_current(output: Path, source: Path) -> bool:
-    return output.is_file() and output.stat().st_mtime >= source.stat().st_mtime
+def is_validation_score(text: str) -> bool:
+    """Reject legacy bulk files that were incorrectly computed on test."""
+    return next((line.strip() for line in text.splitlines() if line.strip()), "") == "MSE on val"
 
 
 def write_csv(path: Path, rows: list[dict[str, object]]) -> None:
@@ -118,7 +111,7 @@ def evaluate_checkpoint(
     embedding = checkpoint.with_name(f"{checkpoint.stem}_embedding_bulk.npz")
     score_path = checkpoint.with_name(f"{checkpoint.stem}_score_bulk.txt")
 
-    if overwrite or not is_current(embedding, checkpoint):
+    if overwrite or not embedding.is_file():
         print(f"Extracting embeddings: {checkpoint}", flush=True)
         subprocess.run(
             (
@@ -141,15 +134,21 @@ def evaluate_checkpoint(
         print(f"Reusing embeddings: {embedding}", flush=True)
 
     metrics = None
-    if not overwrite and is_current(score_path, embedding):
+    if not overwrite and score_path.is_file():
         try:
-            metrics = parse_score_text(score_path.read_text(encoding="utf-8"))
-            print(f"Reusing score: {score_path}", flush=True)
+            existing_score = score_path.read_text(encoding="utf-8")
+            if not is_validation_score(existing_score):
+                raise ValueError("existing file is not a validation score")
+            metrics = parse_score_text(existing_score)
+            print(f"Reusing validation score: {score_path}", flush=True)
         except ValueError:
-            print(f"Existing score is invalid; recomputing: {score_path}", flush=True)
+            print(
+                f"Existing score is invalid or uses test; recomputing validation: {score_path}",
+                flush=True,
+            )
 
     if metrics is None:
-        print(f"Scoring embeddings: {embedding}", flush=True)
+        print(f"Scoring validation embeddings: {embedding}", flush=True)
         score_text, metrics = format_score_text(embedding, data_dir)
         score_path.write_text(score_text, encoding="utf-8")
         print(score_text, end="", flush=True)
