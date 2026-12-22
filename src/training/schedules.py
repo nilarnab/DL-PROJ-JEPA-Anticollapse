@@ -1,21 +1,11 @@
-"""Warmup followed by cosine learning-rate decay."""
-
 from __future__ import annotations
-
 import math
 
-
 class WarmupCosineScheduler:
-    def __init__(
-        self,
-        optimizer,
-        total_steps: int,
-        warmup_steps: int,
-        max_lr: float,
-        min_lr: float,
-    ):
+
+    def __init__(self, optimizer, total_steps, warmup_steps, max_lr, min_lr):
         if total_steps < 1:
-            raise ValueError("total_steps must be positive")
+            raise ValueError('total_steps must be positive')
         self.optimizer = optimizer
         self.total_steps = int(total_steps)
         self.warmup_steps = max(0, int(warmup_steps))
@@ -35,18 +25,18 @@ class WarmupCosineScheduler:
 
     def _set_lr(self, learning_rate):
         for group in self.optimizer.param_groups:
-            group["lr"] = learning_rate
+            group['lr'] = learning_rate
 
     def step(self):
         self._set_lr(self._learning_rate())
         self.step_number += 1
 
     def get_last_lr(self):
-        return [group["lr"] for group in self.optimizer.param_groups]
+        return [group['lr'] for group in self.optimizer.param_groups]
 
     def state_dict(self):
-        return {"step_number": self.step_number}
+        return {'step_number': self.step_number}
 
     def load_state_dict(self, state):
-        self.step_number = int(state["step_number"])
+        self.step_number = int(state['step_number'])
         self._set_lr(self._learning_rate())

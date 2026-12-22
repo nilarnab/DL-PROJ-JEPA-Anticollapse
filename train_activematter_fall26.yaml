@@ -12,7 +12,7 @@ model:
   num_res_blocks: [3, 3, 3, 9, 3]
 
 train:
-  num_epochs: 30
+  num_epochs: 100
   batch_size: 8
   target_global_batch_size: 256
   report_every: 100

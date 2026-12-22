@@ -1,3 +1,3 @@
 from .conv_predictor import ConvPredictor
-
-__all__ = ["ConvPredictor"]
+from .gated_residual_predictor import GatedResidualPredictor
+__all__ = ['ConvPredictor', 'GatedResidualPredictor']

@@ -1,302 +1,299 @@
-# Active-Matter JEPA Anti-Collapse Project
+# Active-Matter JEPA Anti-Collapse
 
-This repository starts with a modular reproduction of the convolutional JEPA +
-VICReg baseline. Experiment entry points assemble reusable components from
-`src/`; the training loop does not contain loss- or architecture-specific
-branches.
+## Project overview
+
+This repository studies anti-collapse regularization for a convolutional
+Joint-Embedding Predictive Architecture (JEPA) trained on the Active Matter
+dataset. The encoder learns from four context frames and predicts the latent
+representation of the following four frames. Frozen 128-dimensional embeddings
+are evaluated by predicting the physical parameters $\alpha$ and $\zeta$ with
+the course-provided linear and k-nearest-neighbor regressors.
+
+The reproducible experiments retained here are:
+
+1. **Slow SVReg**, the main baseline.
+2. **Greedy Low-Variance Direction Sampling**, which samples a larger candidate
+   set and applies SVReg to the directions with the lowest variance in a latent
+   memory bank.
+3. **Anti-Cluster Regularization**, which adds a Gaussian quantile-shape loss
+   to discourage projected representations from separating into a few piles.
+
+Reusable encoders, predictors, objectives, data loading, training, and
+evaluation components live under `src/`. The root training files assemble
+those components for each experiment.
 
 ## Setup
 
-```bash
-uv venv --python 3.11 .venv
-uv pip install --python .venv/bin/python -r requirements.txt
-.venv/bin/python -m pytest -q
-```
-
-Set `THE_WELL_DATA_DIR` to the directory containing `active_matter/`, or pass
-that folder directly with `--data`.
-
-## Train the baseline
-
-```bash
-.venv/bin/python train_baseline.py \
-  --data "/scratch/$USER/DL-PROJ-JEPA-Anticollapse/data/active_matter"
-```
-
-Overrides are accepted as trailing dot-list arguments:
-
-```bash
-.venv/bin/python train_baseline.py \
-  --data /path/to/active_matter \
-  train.num_epochs=1
-```
-
-By default, training keeps only `checkpoints/<run-name>/best.pt`, replacing it
-whenever validation loss improves. To retain periodic epoch checkpoints instead,
-set `train.save_best_only=false`; `train.save_every` then controls their frequency.
-
-## Export and score frozen embeddings
-
-```bash
-.venv/bin/python -m src.evaluation.extract_embeddings \
-  /path/to/checkpoint.pt \
-  --data /path/to/active_matter \
-  --output checkpoints/baseline_embeddings.npz
-
-.venv/bin/python score.py \
-  --data /path/to/active_matter \
-  checkpoints/baseline_embeddings.npz
-```
-
-The course-provided `score.py` and `train_activematter_fall26.yaml` are kept
-unchanged.
-
-## HPC workflow
-
-Open an Open OnDemand CPU session, then enter the project directory:
+On NYU Open OnDemand, open a CPU session and enter the repository:
 
 ```bash
 cd "/scratch/$USER/DL-PROJ-JEPA-Anticollapse"
-pwd
-mkdir -p logs
+mkdir -p logs checkpoints results
 ```
 
-Install `uv` in your user account if it is unavailable, then make its executable
-visible in the current shell:
+If `uv` is unavailable, install it in the user environment:
 
 ```bash
 python3 -m pip install --user uv
 export PATH="$HOME/.local/bin:$PATH"
-uv --version
 ```
 
-Create the Python 3.11 environment, install the requirements, and run the CPU
-test suite using the checked-in setup script:
+Create the Python 3.11 environment, install dependencies, and run the tests:
 
 ```bash
 export PROJECT_DIR="$PWD"
 bash hpc/setup_cpu.sh
+source .venv/bin/activate
+python -m pytest -q
 ```
 
-The expected result is `7 passed`. These tests use synthetic data and do not
-train the model or consume GPU hours.
-
-### Download the active-matter dataset
-
-Check scratch capacity and install the current Hugging Face CLI:
+Slow SVReg training logs metrics to Weights & Biases. Authenticate once before
+submitting a training job:
 
 ```bash
-df -h "/scratch/$USER"
-uv pip install --python .venv/bin/python -U huggingface_hub
+wandb login
 ```
 
-Download the exact dataset named in the project brief. Keeping it under an
-`active_matter` directory gives the layout expected by the loader and scorer:
-
-```bash
-PROJECT_DIR="/scratch/$USER/DL-PROJ-JEPA-Anticollapse"
-mkdir -p "$PROJECT_DIR/data/active_matter"
-export HF_HOME="/scratch/$USER/.cache/huggingface"
-
-.venv/bin/hf download polymathic-ai/active_matter \
-  --repo-type dataset \
-  --local-dir "$PROJECT_DIR/data/active_matter"
-```
-
-Verify that all three splits contain HDF5 files and that the download has the
-expected total size:
-
-```bash
-bash -c 'set -euo pipefail
-ROOT="/scratch/$USER/DL-PROJ-JEPA-Anticollapse/data/active_matter"
-fail() { echo "NOT READY: $1" >&2; exit 1; }
-
-for SPLIT in train valid test; do
-  DIR="$ROOT/data/$SPLIT"
-  [[ -d "$DIR" ]] || fail "missing $DIR"
-  find "$DIR" -type f \( -name "*.h5" -o -name "*.hdf5" \) \
-    -print -quit | grep -q . || fail "no HDF5 files in $DIR"
-done
-
-SIZE_KB=$(du -sk "$ROOT" | awk "{print \$1}")
-[[ "$SIZE_KB" -ge 50000000 ]] || fail "dataset is too small: ${SIZE_KB} KB"
-
-COUNT=$(find "$ROOT/data" -type f \
-  \( -name "*.h5" -o -name "*.hdf5" \) | wc -l)
-echo "ALL GOOD: active_matter is complete"
-echo "HDF5 files: $COUNT"
-du -sh "$ROOT"
-'
-```
-
-Submit the bounded A100 test from the same CPU session:
-
-```bash
-export THE_WELL_DATA_DIR="/scratch/$USER/DL-PROJ-JEPA-Anticollapse/data"
-
-bash hpc/submit_smoke.sh
-```
-
-The command prints a Slurm job ID. Assign it to `SMOKE_JOB_ID`, then monitor
-the queue and log:
-
-```bash
-SMOKE_JOB_ID=12345  # replace with the submitted job ID
-squeue -j "$SMOKE_JOB_ID"
-tail -f "logs/jepa_smoke_${SMOKE_JOB_ID}.out"
-```
-
-Press `Ctrl+C` to stop following the log; this does not stop the job. Progress
-bars are written to the `.err` file by `tqdm` and are not necessarily errors.
-After the job leaves the queue, verify its final state and checkpoint:
-
-```bash
-sacct -j "$SMOKE_JOB_ID" --format=JobID,State,Elapsed,ExitCode
-cat "logs/jepa_smoke_${SMOKE_JOB_ID}.err"
-ls -lh "/scratch/$USER/DL-PROJ-JEPA-Anticollapse/checkpoints/baseline-smoke/best.pt"
-```
-
-The job must report `COMPLETED` with exit code `0:0` before continuing.
-
-### Run the complete VICReg baseline
-
-Submit the complete 30-epoch baseline only after the smoke test passes:
-
-```bash
-export THE_WELL_DATA_DIR="/scratch/$USER/DL-PROJ-JEPA-Anticollapse/data"
-bash hpc/submit_train.sh
-```
-
-Monitor it using the printed job ID:
-
-```bash
-FULL_JOB_ID=12346  # replace with the submitted job ID
-squeue -j "$FULL_JOB_ID"
-tail -f "logs/jepa_vicreg_${FULL_JOB_ID}.out"
-```
-
-Check final status and the last checkpoint:
-
-```bash
-sacct -j "$FULL_JOB_ID" --format=JobID,State,Elapsed,ExitCode
-cat "logs/jepa_vicreg_${FULL_JOB_ID}.err"
-ls -lh "/scratch/$USER/DL-PROJ-JEPA-Anticollapse/checkpoints/noise-std-1.0/best.pt"
-```
-
-The full job is submitted with Slurm requeue enabled. If a spot instance is
-preempted and the job starts again, it automatically resumes from `best.pt`.
-Periodic `epoch-*.pt` checkpoints from `train.save_best_only=false` remain
-supported as a fallback.
-
-### Export embeddings from the best checkpoint
-
-First confirm that training completed successfully and that the best checkpoint
-selected by validation loss exists:
+All commands below assume:
 
 ```bash
 export PROJECT_DIR="/scratch/$USER/DL-PROJ-JEPA-Anticollapse"
 export THE_WELL_DATA_DIR="$PROJECT_DIR/data"
-export BEST_CHECKPOINT="$PROJECT_DIR/checkpoints/noise-std-1.0/best.pt"
-export EMBEDDINGS_FILE="$PROJECT_DIR/checkpoints/vicreg_baseline_best.npz"
+cd "$PROJECT_DIR"
+```
 
+## Dataset download
+
+Download the exact Active Matter dataset specified by the project:
+
+```bash
+export HF_HOME="/scratch/$USER/.cache/huggingface"
+mkdir -p "$THE_WELL_DATA_DIR/active_matter"
+
+.venv/bin/hf download polymathic-ai/active_matter \
+  --repo-type dataset \
+  --local-dir "$THE_WELL_DATA_DIR/active_matter"
+```
+
+Verify that every official split contains HDF5 files:
+
+```bash
 bash -c 'set -euo pipefail
-[[ -s "$BEST_CHECKPOINT" ]] || {
-  echo "Missing best checkpoint: $BEST_CHECKPOINT" >&2
-  exit 1
-}
-ls -lh "$BEST_CHECKPOINT"
+ROOT="/scratch/$USER/DL-PROJ-JEPA-Anticollapse/data/active_matter/data"
+for SPLIT in train valid test; do
+  DIR="$ROOT/$SPLIT"
+  [[ -d "$DIR" ]] || { echo "Missing $DIR" >&2; exit 1; }
+  find "$DIR" -type f \( -name "*.h5" -o -name "*.hdf5" \) \
+    -print -quit | grep -q . || {
+      echo "No HDF5 files in $DIR" >&2
+      exit 1
+    }
+done
+echo "ALL GOOD: active_matter splits are present"
+find "$ROOT" -type f \( -name "*.h5" -o -name "*.hdf5" \) | wc -l
 '
 ```
 
-Submit embedding extraction as a separate A100 job:
+## Ordinary Slow SVReg baseline
+
+The baseline uses the convolutional encoder, gated residual predictor, pooled
+Slow SVReg, batch size 8, four context and four target frames, latent dimension
+128, and 1,024 random projection directions.
+
+Submit the complete 29-epoch baseline:
 
 ```bash
-mkdir -p "$PROJECT_DIR/logs" "$PROJECT_DIR/checkpoints"
-
-EMBED_JOB_ID=$(sbatch --parsable \
-  --job-name=jepa-embed \
-  --account=ds_ga_1008_002-2026fa \
-  --partition=c12m85-a100-1 \
-  --gres=gpu:a100:1 \
-  --cpus-per-task=12 \
-  --mem=64G \
-  --time=04:00:00 \
-  --chdir="$PROJECT_DIR" \
-  --output="$PROJECT_DIR/logs/jepa_embed_%j.out" \
-  --error="$PROJECT_DIR/logs/jepa_embed_%j.err" \
-  --wrap="
-    set -euo pipefail
-    export PYTHONUNBUFFERED=1
-    export THE_WELL_DATA_DIR=\"$THE_WELL_DATA_DIR\"
-
-    \"$PROJECT_DIR/.venv/bin/python\" -c \
-      \"import torch; assert torch.cuda.is_available(); print(torch.cuda.get_device_name(0))\"
-
-    \"$PROJECT_DIR/.venv/bin/python\" -m src.evaluation.extract_embeddings \
-      \"$BEST_CHECKPOINT\" \
-      --data \"$THE_WELL_DATA_DIR/active_matter\" \
-      --output \"$EMBEDDINGS_FILE\" \
-      --device cuda \
-      --workers 12
-  ")
-
-echo "Submitted embedding extraction: $EMBED_JOB_ID"
+bash hpc/submit_slow_svreg_pipeline.sh
 ```
 
-Monitor the job and verify that it produced the `.npz` file:
+Change the main training settings when needed:
 
 ```bash
-squeue -j "$EMBED_JOB_ID"
-tail -f "$PROJECT_DIR/logs/jepa_embed_${EMBED_JOB_ID}.out"
-
-# Run these after the job leaves the queue.
-sacct -j "$EMBED_JOB_ID" --format=JobID,State,Elapsed,ExitCode
-cat "$PROJECT_DIR/logs/jepa_embed_${EMBED_JOB_ID}.err"
-ls -lh "$EMBEDDINGS_FILE"
+bash hpc/submit_slow_svreg_pipeline.sh \
+  --batch-size 8 \
+  --window-size 4 \
+  --epochs 100
 ```
 
-The job must report `COMPLETED` with exit code `0:0`. From the CPU session, run
-the course-provided scorer on the validation split:
+The job writes isolated outputs using its Slurm job ID:
+
+```text
+logs/slow_svreg_pipeline_<job-id>.out
+logs/slow_svreg_pipeline_<job-id>.err
+checkpoints/<job-id>-slow-svreg/
+results/<job-id>-slow-svreg/projections.json
+```
+
+The checkpoint directory contains the ranked validation checkpoints,
+embeddings, scorer output, and local W&B files. The pipeline resumes from
+`best.pt` if the same requeued Slurm job starts again.
+
+## Greedy Low-Variance Direction Sampling
+
+The greedy method keeps the Slow SVReg architecture and loss coefficients. By
+default it samples 8,192 candidate directions, evaluates them using a bank of
+256 latent vectors, and retains the 1,024 lowest-variance directions for the
+differentiable SVReg loss.
+
+Run the reported default configuration:
 
 ```bash
-cd "$PROJECT_DIR"
+bash hpc/submit_slow_svreg_guided_sample_pipeline.sh
+```
 
+Run the longer configuration used for the final comparison:
+
+```bash
+bash hpc/submit_slow_svreg_guided_sample_pipeline.sh \
+  --epochs 100 \
+  --max-hours 48 \
+  --num-slices 1024 \
+  --candidate-multiplier 8
+```
+
+The principal outputs are:
+
+```text
+logs/guided-k1024-r8_pipeline_<job-id>.out
+logs/guided-k1024-r8_pipeline_<job-id>.err
+checkpoints/<job-id>-guided-k1024-r8/
+```
+
+Projection logging is disabled by default. Enable it for the first `N` batches
+of every epoch with `--projection-log-batches N`.
+
+## Anti-Cluster Regularization
+
+The anti-cluster method adds a quantile-shape loss to ordinary Slow SVReg. For
+each random projection direction, it centers and standardizes the batch,
+sorts the projected values, and compares them with fixed standard-normal
+quantiles. The reported coefficient is 1.0.
+
+Run the reported 29-epoch configuration:
+
+```bash
+bash hpc/submit_slow_svreg_quantile_pipeline.sh
+```
+
+Run the longer configuration used for the final model:
+
+```bash
+bash hpc/submit_slow_svreg_quantile_pipeline.sh \
+  --epochs 100 \
+  --max-hours 48 \
+  --quantile-coeff 1.0
+```
+
+The principal outputs are:
+
+```text
+logs/slow-svreg-quantile-q1p0_pipeline_<job-id>.out
+logs/slow-svreg-quantile-q1p0_pipeline_<job-id>.err
+checkpoints/<job-id>-slow-svreg-quantile-q1p0/
+results/<job-id>-slow-svreg-quantile-q1p0/projections.json
+```
+
+## Embedding extraction and validation scoring
+
+Model selection must use the validation split. To evaluate every top-level
+checkpoint in one run directory, submit:
+
+```bash
+bash hpc/submit_bulk_checkpoint_evaluation.sh \
+  "checkpoints/<job-id>-slow-svreg-quantile-q1p0"
+```
+
+Use the corresponding greedy or baseline checkpoint directory when evaluating
+those methods. The evaluator:
+
+- considers only `FOLDER/*.pt` and ignores nested directories;
+- extracts only missing embeddings;
+- reuses existing embeddings when possible;
+- invokes `score.py` without `--test`;
+- writes one validation score file per checkpoint; and
+- continually updates `FOLDER/score_bulk.csv`.
+
+If every embedding already exists, the job runs on CPU. Otherwise it requests
+an A100 for the missing embedding extraction. Use the resulting validation CSV
+for checkpoint and hyperparameter selection.
+
+To extract a single checkpoint manually:
+
+```bash
+.venv/bin/python -m src.evaluation.extract_embeddings \
+  "checkpoints/<run>/best.pt" \
+  --data "$THE_WELL_DATA_DIR/active_matter" \
+  --output "checkpoints/<run>/best_embedding.npz" \
+  --device cuda \
+  --workers 12
+```
+
+Score that embedding on validation by omitting `--test`:
+
+```bash
 .venv/bin/python score.py \
   --data "$THE_WELL_DATA_DIR/active_matter" \
-  "$EMBEDDINGS_FILE"
+  "checkpoints/<run>/best_embedding.npz"
 ```
 
-Use the test split only for the final selected submission:
+## Final test scoring
+
+Use the test split only after the method, hyperparameters, and checkpoint have
+been selected from validation results. Given the final `.npz` file, run:
 
 ```bash
 .venv/bin/python score.py \
   --test \
   --data "$THE_WELL_DATA_DIR/active_matter" \
-  "$EMBEDDINGS_FILE"
+  "checkpoints/<selected-run>/<selected-embedding>.npz"
 ```
 
-For the already-generated 30-epoch VICReg baseline archive, run the scorer from
-the OOD CPU session with the project virtual environment:
+The final line beginning with `receipt` is tied to that exact embedding file
+and `score.py` version. Save both the `.npz` file and receipt output.
+
+### Score the submitted Keel Crew embeddings
+
+The repository includes the final `keel_crew.npz` embedding file. From the
+project root, reproduce its test score and receipt with:
 
 ```bash
-cd "/scratch/$USER/DL-PROJ-JEPA-Anticollapse"
-
 .venv/bin/python score.py \
   --test \
-  --data "$PWD/data/active_matter" \
-  "/scratch/$USER/fall26/embeddings/vicreg_epoch30.npz"
+  --data "$THE_WELL_DATA_DIR/active_matter" \
+  keel_crew.npz
 ```
 
-The final line beginning with `receipt` is the receipt associated with that
-exact `.npz` file and `score.py` version.
+If only the selected checkpoint exists, the following GPU submission extracts
+its embeddings and performs the final test evaluation:
+
+```bash
+bash hpc/submit_checkpoint_evaluation.sh \
+  --checkpoint "checkpoints/<selected-run>/<selected-checkpoint>.pt"
+```
+
+## Projection-clumping analysis
+
+Projection JSON files contain values immediately before SVReg computes their
+standard deviations. Analyze one with:
+
+```bash
+.venv/bin/python -m src.evaluation.analyze_projection_clumping \
+  "results/<run>/projections.json" \
+  --output "results/<run>-projection-clumping.csv"
+```
+
+The output includes mean and median projected standard deviation, the
+percentage of directions below the SVReg floor, the normalized largest-gap
+score, and the best two-cluster improvement. The `std>=1` columns identify
+directions that satisfy SVReg's variance constraint but still appear clumped.
 
 ## Reference implementation
 
 The baseline architecture and objective are behavior-preserving adaptations of
-the public code accompanying *Representation Learning for Spatiotemporal
-Physical Systems*:
+the public implementation accompanying *Representation Learning for
+Spatiotemporal Physical Systems*:
 
 https://github.com/helenqu/physical-representation-learning
 
-Reference commit inspected during the initial implementation:
+Reference commit used during the initial implementation:
 `bb77f7b5b506ba793ca7e746e1d0e3c12f70c0db`.

@@ -1,0 +1,73 @@
+dataset:
+  name: active_matter
+  num_frames: 4
+  num_chans: 11
+  resolution: 224
+  offset: 1
+model:
+  name: cnn
+  objective: jepa
+  dims:
+  - 16
+  - 32
+  - 64
+  - 128
+  - 128
+  num_res_blocks:
+  - 3
+  - 3
+  - 3
+  - 9
+  - 3
+  predictor: gated_residual
+train:
+  target_global_batch_size: 256
+  num_workers: 4
+  seed: 42
+  save_best_only: true
+  regularizer: slow_svreg_quantile
+  svreg_coeff: 40.0
+  svreg_num_chunks: 1
+  svreg_sample_mode: pooled
+  num_epochs: 100
+  batch_size: 8
+  report_every: 100
+  save_every: 2
+  include_labels: false
+  sim_coeff: 2
+  std_coeff: 40
+  cov_coeff: 2
+  bcs_coeff: 1
+  num_slices: 1024
+  predict_n_steps: false
+  lr_scheduler: cosine
+  lr_scheduler_warmup_epochs: 2
+  min_lr: 1.0e-06
+  lr: 0.001
+  weight_decay: 0.05
+  noise_std: 1.0
+  run_name: 71181-slow-svreg-quantile-q1p0
+  distributed: false
+  slow_fraction: 0.125
+  slow_coeff: 0.025
+  gate_init: 0.1
+  wandb_enabled: true
+  wandb_project: jepa-anticollapse
+  projection_log_batches: 32
+  num_best_checkpoints: 8
+  results_suffix: slow-svreg-quantile-q1p0
+  quantile_coeff: 1.0
+  projection_log_statistics: true
+ft:
+  task: regression
+  use_attentive_pooling: false
+  lr_scheduler: cosine
+  lr_scheduler_warmup_epochs: 2
+  min_lr: 0
+  lr: 0.001
+  weight_decay: 0.01
+  noise_std: 0.0
+  run_name: activematter-jepa-FT
+  distributed: false
+out_path: /scratch/lk2709/fall26/checkpoints
+cache_path: /scratch/lk2709/fall26/dataset_cache

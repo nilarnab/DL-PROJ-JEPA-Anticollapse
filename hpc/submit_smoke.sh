@@ -20,6 +20,7 @@ JOB_ID=$(sbatch --parsable \
   --cpus-per-task=12 \
   --mem=64G \
   --time=00:30:00 \
+  --requeue \
   --chdir="$PROJECT_DIR" \
   --output="logs/jepa_smoke_%j.out" \
   --error="logs/jepa_smoke_%j.err" \

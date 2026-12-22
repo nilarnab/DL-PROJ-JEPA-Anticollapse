@@ -1,0 +1,5 @@
+MSE on test
+file                      F  linear α  linear ζ  linear      λ   kNN α   kNN ζ     kNN   k
+embeddings/keel_crew.npz  4    0.0210    0.1271  0.0740  0.001  0.0037  0.1757  0.0897  10
+
+receipt keel_crew.npz  file 56351b8985de  score.py da90da7af110  F 4  d 128  linear 0.0740  kNN 0.0897
