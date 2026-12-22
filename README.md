@@ -245,7 +245,7 @@ been selected from validation results. Given the final `.npz` file, run:
 .venv/bin/python score.py \
   --test \
   --data "$THE_WELL_DATA_DIR/active_matter" \
-  "checkpoints/<selected-run>/<selected-embedding>.npz"
+  keel_crew.npz
 ```
 
 The final line beginning with `receipt` is tied to that exact embedding file
@@ -268,7 +268,7 @@ its embeddings and performs the final test evaluation:
 
 ```bash
 bash hpc/submit_checkpoint_evaluation.sh \
-  --checkpoint "checkpoints/<selected-run>/<selected-checkpoint>.pt"
+  --checkpoint "anti_cluster_epoch78/epoch-0078.pt"
 ```
 
 ## Code and Artifacts
