@@ -271,6 +271,34 @@ bash hpc/submit_checkpoint_evaluation.sh \
   --checkpoint "checkpoints/<selected-run>/<selected-checkpoint>.pt"
 ```
 
+## Code and Artifacts
+
+The saved artifacts for our final Anti-Clustering model are available in
+[anti_cluster_epoch78](./anti_cluster_epoch78/), or as a
+[ZIP download](./keel_crew_epoch78.zip).
+
+The model was trained for 100 epochs. Epoch 78 was selected using the
+lowest average of linear and kNN validation mean MSEs among the 17
+evaluated checkpoints.
+
+| Artifact | File |
+| --- | --- |
+| Saved backbone and predictor weights | [epoch-0078.pt](./anti_cluster_epoch78/epoch-0078.pt) |
+| Resolved training configuration | [resolved_config.yaml](./anti_cluster_epoch78/resolved_config.yaml) |
+| Training log | [train.log](./anti_cluster_epoch78/train.log) |
+| Validation results used for checkpoint selection | [validation_scores.csv](./anti_cluster_epoch78/validation_scores.csv) |
+| Final test results and receipt | [test_scores.txt](./anti_cluster_epoch78/test_scores.txt) |
+
+The checkpoint is compatible with the repository's existing embedding
+extraction and evaluation scripts. It contains the trained encoder and
+predictor weights and configuration; optimizer and scheduler states
+are omitted.
+
+Criterion implementations, training code, and evaluation scripts are
+provided elsewhere in this repository, as described above. Environment
+instructions and dependencies are documented in [ENV.md](./ENV.md)
+and [requirements.txt](./requirements.txt).
+
 ## Projection-clumping analysis
 
 Projection JSON files contain values immediately before SVReg computes their
